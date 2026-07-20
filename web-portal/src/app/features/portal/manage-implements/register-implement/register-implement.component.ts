@@ -7,8 +7,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCardModule } from '@angular/material/card';
+import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ImplementService } from '../../../../core/services/implement.service';
+import { FileUploadService } from '../../../../core/services/file-upload.service';
+import { HttpEventType } from '@angular/common/http';
 import { finalize } from 'rxjs';
 
 @Component({
@@ -23,6 +26,7 @@ import { finalize } from 'rxjs';
     MatButtonModule,
     MatIconModule,
     MatCardModule,
+    MatSelectModule,
     MatProgressSpinnerModule
   ],
   template: `
@@ -48,8 +52,14 @@ import { finalize } from 'rxjs';
         <form [formGroup]="implementForm" (ngSubmit)="onSubmit()">
           <div class="form-grid">
             <mat-form-field appearance="outline">
-              <mat-label>Name of Implement</mat-label>
-              <input matInput formControlName="name" placeholder="e.g. Tractor Mounted Spray" required>
+              <mat-label>Name (English)</mat-label>
+              <input matInput formControlName="name" placeholder="e.g. Tractor">
+              <mat-error *ngIf="implementForm.get('name')?.hasError('required')">Name is required</mat-error>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Name (Urdu)</mat-label>
+              <input matInput formControlName="nameUr" placeholder="e.g. ٹریکٹر" dir="rtl">
             </mat-form-field>
 
             <mat-form-field appearance="outline">
@@ -82,6 +92,42 @@ import { finalize } from 'rxjs';
               <span matPrefix class="currency-prefix">Rs. &nbsp;</span>
               <mat-hint>Automatically calculated</mat-hint>
             </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Status</mat-label>
+              <mat-select formControlName="status">
+                <mat-option value="ACTIVE">Active</mat-option>
+                <mat-option value="DISABLED">Disabled</mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <div class="file-upload-group">
+              <mat-label>Picture 1</mat-label>
+              <input type="file" (change)="onFileSelected($event, 'picture1')" accept="image/*">
+              <mat-progress-spinner *ngIf="uploadingPics()['picture1']" diameter="20" mode="indeterminate"></mat-progress-spinner>
+              <div *ngIf="implementForm.get('picture1')?.value" class="file-uploaded-text">Uploaded: {{getFileName(implementForm.get('picture1')?.value)}}</div>
+            </div>
+            
+            <div class="file-upload-group">
+              <mat-label>Picture 2</mat-label>
+              <input type="file" (change)="onFileSelected($event, 'picture2')" accept="image/*">
+              <mat-progress-spinner *ngIf="uploadingPics()['picture2']" diameter="20" mode="indeterminate"></mat-progress-spinner>
+              <div *ngIf="implementForm.get('picture2')?.value" class="file-uploaded-text">Uploaded: {{getFileName(implementForm.get('picture2')?.value)}}</div>
+            </div>
+
+            <div class="file-upload-group">
+              <mat-label>Picture 3</mat-label>
+              <input type="file" (change)="onFileSelected($event, 'picture3')" accept="image/*">
+              <mat-progress-spinner *ngIf="uploadingPics()['picture3']" diameter="20" mode="indeterminate"></mat-progress-spinner>
+              <div *ngIf="implementForm.get('picture3')?.value" class="file-uploaded-text">Uploaded: {{getFileName(implementForm.get('picture3')?.value)}}</div>
+            </div>
+
+            <div class="file-upload-group">
+              <mat-label>Picture 4</mat-label>
+              <input type="file" (change)="onFileSelected($event, 'picture4')" accept="image/*">
+              <mat-progress-spinner *ngIf="uploadingPics()['picture4']" diameter="20" mode="indeterminate"></mat-progress-spinner>
+              <div *ngIf="implementForm.get('picture4')?.value" class="file-uploaded-text">Uploaded: {{getFileName(implementForm.get('picture4')?.value)}}</div>
+            </div>
           </div>
 
           <div class="actions">
@@ -162,11 +208,26 @@ import { finalize } from 'rxjs';
       display: inline-block;
       margin-top: -2px;
     }
+    .file-upload-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 16px;
+      border: 1px dashed #ccc;
+      border-radius: 8px;
+      background: #fafafa;
+    }
+    .file-uploaded-text {
+      color: green;
+      font-size: 0.9em;
+      margin-top: 4px;
+    }
   `]
 })
 export class RegisterImplementComponent implements OnInit {
   private fb = inject(FormBuilder);
   private implementService = inject(ImplementService);
+  private fileUploadService = inject(FileUploadService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
 
@@ -174,15 +235,22 @@ export class RegisterImplementComponent implements OnInit {
   isEdit = false;
   implementId?: number;
   isLoading = signal(false);
+  uploadingPics = signal<{ [key: string]: boolean }>({});
 
   constructor() {
     this.implementForm = this.fb.group({
       name: ['', Validators.required],
+      nameUr: [''],
       totalCostPrice: [null, [Validators.required, Validators.min(0)]],
       subsidyYear: ['', Validators.required],
       subsidyPercentage: [null, [Validators.required, Validators.min(0), Validators.max(100)]],
       governmentShare: [{ value: 0, disabled: true }],
-      farmerShare: [{ value: 0, disabled: true }]
+      farmerShare: [{ value: 0, disabled: true }],
+      status: ['ACTIVE', Validators.required],
+      picture1: [null],
+      picture2: [null],
+      picture3: [null],
+      picture4: [null]
     });
   }
 
@@ -243,5 +311,31 @@ export class RegisterImplementComponent implements OnInit {
           });
       }
     }
+  }
+
+  onFileSelected(event: any, fieldName: string) {
+    const file = event.target.files[0];
+    if (file) {
+      this.uploadingPics.update(state => ({ ...state, [fieldName]: true }));
+      this.fileUploadService.upload(file).subscribe({
+        next: (event: any) => {
+          if (event.type === HttpEventType.Response) {
+            const fileName = event.body.fileName;
+            this.implementForm.patchValue({ [fieldName]: fileName });
+            this.uploadingPics.update(state => ({ ...state, [fieldName]: false }));
+          }
+        },
+        error: () => {
+          this.uploadingPics.update(state => ({ ...state, [fieldName]: false }));
+          alert('Failed to upload picture');
+        }
+      });
+    }
+  }
+
+  getFileName(path: string | null | undefined): string {
+    if (!path) return '';
+    const parts = path.split('/');
+    return parts[parts.length - 1];
   }
 }

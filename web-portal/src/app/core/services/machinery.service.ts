@@ -1,4 +1,7 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { environment } from '@env/environment';
 import { Machinery } from '../../shared/models/machinery.model';
 import { Firm } from '../../shared/models/firm.model';
 
@@ -6,6 +9,7 @@ import { Firm } from '../../shared/models/firm.model';
     providedIn: 'root'
 })
 export class MachineryService {
+    private http = inject(HttpClient);
     private machineryList = signal<Machinery[]>([
         {
             id: 1,
@@ -163,5 +167,21 @@ export class MachineryService {
             m.title.toLowerCase().includes(query.toLowerCase()) ||
             m.city.toLowerCase().includes(query.toLowerCase())
         );
+    }
+
+    getAvailableMachines(request: {
+        latitude?: number | null;
+        longitude?: number | null;
+        type?: string | null;
+        page?: number | null;
+        size?: number | null;
+        keyword?: string | null;
+        districtId?: number | null;
+    }): Observable<any> {
+        return this.http.post<any>(`${environment.apiUrl}/api/public/getAvailableMachines`, request);
+    }
+
+    getPublicDistricts(): Observable<any[]> {
+        return this.http.get<any[]>(`${environment.apiUrl}/api/android/districts`);
     }
 }

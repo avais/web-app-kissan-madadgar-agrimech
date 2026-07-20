@@ -62,7 +62,7 @@ import html2canvas from 'html2canvas';
                   <span class="status-tag info" *ngIf="app.trackerImei && app.trackerImei !== 'PENDING'">
                     <mat-icon>link</mat-icon> TRACKER ATTACHED
                   </span>
-                  <span class="status-tag success" *ngIf="['QIC_APPROVED', 'DIC_PENDING', 'DIC_APPROVED', 'COMPLETED'].includes(app.status) || app.localDecision === 'PASSED'">
+                  <span class="status-tag success" *ngIf="hasQicPassed()">
                     <mat-icon>verified</mat-icon> QIC PASSED
                   </span>
                   <span class="status-tag primary" *ngIf="app.trackerVerified">
@@ -246,11 +246,11 @@ import html2canvas from 'html2canvas';
               <div class="p-tag black" *ngIf="app.trackerImei && app.trackerImei !== 'PENDING'">
                 <mat-icon>link</mat-icon> TRACKER ATTACHED
               </div>
-              <div class="p-tag green" *ngIf="['QIC_APPROVED', 'DIC_PENDING', 'DIC_APPROVED', 'COMPLETED'].includes(app.status) || app.localDecision === 'PASSED'">
+              <div class="p-tag green" *ngIf="hasQicPassed()">
                 <mat-icon>verified</mat-icon> QIC PASSED
               </div>
               <button mat-button class="p-tag blue" *ngIf="app.trackerImei && app.trackerImei !== 'PENDING'" (click)="onViewMap(app)" [disabled]="isOpeningMap()">
-                <mat-icon>map</mat-icon> View Map
+                <mat-icon>map</mat-icon> Locate Super Seeder Location
               </button>
            </div>
         </div>
@@ -413,11 +413,11 @@ import html2canvas from 'html2canvas';
                  </div>
               </div>
 
-              <div class="p-item-group" *ngIf="app.trackerImei">
+              <div class="p-item-group" *ngIf="app.trackerId || app.trackerImei">
                  <div class="p-icon-box small blue"><mat-icon>satellite_alt</mat-icon></div>
                  <div class="p-text-box">
-                    <label>TRACKER IMEI</label>
-                    <h3>{{app.trackerImei}}</h3>
+                    <label>TRACKER ID</label>
+                    <h3>{{app.trackerId || app.trackerImei}}</h3>
                  </div>
               </div>
 
@@ -535,7 +535,7 @@ import html2canvas from 'html2canvas';
           </mat-card>
 
           <!-- Booking Details Card (Success State) -->
-          <mat-card class="info-card certificate-card booking-cert" *ngIf="['BOOKED', 'QIC_PENDING', 'QIC_REQUESTED', 'QIC_IN_PROGRESS', 'QIC_APPROVED', 'DIC_PENDING', 'DIC_APPROVED', 'COMPLETED'].includes(app.status)">
+          <mat-card class="info-card certificate-card booking-cert" *ngIf="hasBookingSecured()">
             <div class="card-header">
               <mat-icon>fact_check</mat-icon>
               <h3>Booking Confirmed</h3>
@@ -569,7 +569,7 @@ import html2canvas from 'html2canvas';
           </mat-card>
 
           <!-- QR Verification Card -->
-          <mat-card class="info-card qr-card" *ngIf="['BOOKED', 'QIC_PENDING', 'QIC_REQUESTED', 'QIC_IN_PROGRESS', 'QIC_APPROVED', 'DIC_PENDING', 'DIC_APPROVED', 'COMPLETED'].includes(app.status)">
+          <mat-card class="info-card qr-card" *ngIf="hasBookingSecured()">
             <div class="card-header">
               <mat-icon>qr_code_2</mat-icon>
               <h3>Digital Verification QR</h3>
@@ -1752,6 +1752,34 @@ export class ApplicationDetailsComponent implements OnInit {
     return role === 'DISTRICT_OFFICER' || role === 'ROLE_DISTRICT_OFFICER';
   }
 
+  hasQicPassed(): boolean {
+    const app = this.application();
+    if (!app) return false;
+    if (app.localDecision === 'PASSED') return true;
+
+    const passedStatuses = [
+      'QIC_APPROVED',
+      'DIC_PENDING', 'DIC_IN_PROGRESS', 'DIC_APPROVED', 'DIC_DEFERED', 'DIC_DEFFERED',
+      'REQUEST_INVOICE', 'SUBSIDY_REQUESTED', 'SUBSIDY_PAID',
+      'COMPLETED'
+    ];
+    return passedStatuses.includes(app.status);
+  }
+
+  hasBookingSecured(): boolean {
+    const app = this.application();
+    if (!app) return false;
+
+    const securedStatuses = [
+      'BOOKED',
+      'QIC_PENDING', 'QIC_REQUESTED', 'QIC_IN_PROGRESS', 'QIC_APPROVED', 'QIC_DEFFERED',
+      'DIC_PENDING', 'DIC_IN_PROGRESS', 'DIC_APPROVED', 'DIC_DEFERED', 'DIC_DEFFERED',
+      'REQUEST_INVOICE', 'SUBSIDY_REQUESTED', 'SUBSIDY_PAID',
+      'COMPLETED'
+    ];
+    return securedStatuses.includes(app.status);
+  }
+
   private showAllotmentLetterFeatureDisabled(): void {
     this.snackBar.open('Currently this feature is disabled in the system.', 'Close', {
       duration: 6000,
@@ -1876,7 +1904,8 @@ export class ApplicationDetailsComponent implements OnInit {
 
   async generateQRCode(app: FarmerApplicationPayload) {
     const baseUrl = window.location.origin;
-    const qrText = `${baseUrl}/verify-report?type=DIC&id=${app.applicationNumber}`;
+    const identifier = (app.status === 'BOOKED' || (app.id && app.id >= 2079)) ? (app.uniqueImplementId || app.id) : app.applicationNumber;
+    const qrText = `${baseUrl}/verify-report?type=DIC&id=${identifier}`;
 
     try {
       const url = await QRCode.toDataURL(qrText, {
@@ -2198,7 +2227,8 @@ export class ApplicationDetailsComponent implements OnInit {
     const ph = doc.internal.pageSize.getHeight();
     const m = 15;
 
-    const qrText = `${window.location.origin}/verify-report?type=ALLOTMENT&id=${app.applicationNumber}`;
+    const identifier = (app.status === 'BOOKED' || (app.id && app.id >= 2079)) ? (app.uniqueImplementId || app.id) : app.applicationNumber;
+    const qrText = `${window.location.origin}/verify-report?type=ALLOTMENT&id=${identifier}`;
     const qrDataUrl = await QRCode.toDataURL(qrText, { margin: 1, width: 120 });
 
     await this.buildUrduPage(doc, app, pw, ph, qrDataUrl);
@@ -2650,7 +2680,8 @@ export class ApplicationDetailsComponent implements OnInit {
       const margin = 15;
 
       const baseUrl = window.location.origin;
-      const qrText = `${baseUrl}/verify-report?type=DIC&id=${app.applicationNumber}`;
+      const identifier = (app.status === 'BOOKED' || (app.id && app.id >= 2079)) ? (app.uniqueImplementId || app.id) : app.applicationNumber;
+      const qrText = `${baseUrl}/verify-report?type=DIC&id=${identifier}`;
 
       QRCode.toDataURL(qrText, { margin: 1, width: 100 }).then(qrDataUrl => {
         // Watermark (Centered, Faded)

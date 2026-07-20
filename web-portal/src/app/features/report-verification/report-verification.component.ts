@@ -11,19 +11,20 @@ import { animate, style, transition, trigger } from '@angular/animations';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { FormsModule } from '@angular/forms';
+import { BidiModule } from '@angular/cdk/bidi';
 
 @Component({
   selector: 'app-report-verification',
   standalone: true,
-  imports: [CommonModule, MatIconModule, MatProgressSpinnerModule, MatButtonModule, MatFormFieldModule, MatInputModule, FormsModule],
+  imports: [CommonModule, MatIconModule, MatProgressSpinnerModule, MatButtonModule, MatFormFieldModule, MatInputModule, FormsModule, BidiModule],
   template: `
-    <div class="verification-page">
+    <div class="verification-page" dir="ltr">
       <div class="background-glass"></div>
       
       <div class="content-wrapper" [@fadeIn]="'in'">
         <header class="verification-header">
            <div class="logo-box">
-             <img src="assets/images/logo.png" alt="Logo" class="main-logo">
+             <img src="assets/gov_logo.png" alt="Gov Punjab Logo" class="main-logo">
            </div>
            <h1>Department of Agriculture</h1>
            <p class="subtitle">Field Wing, Punjab</p>
@@ -69,6 +70,18 @@ import { FormsModule } from '@angular/forms';
                 <span class="label">Farmer CNIC</span>
                 <span class="value">{{ verificationData()?.farmerCnic }}</span>
               </div>
+              <div class="detail-item full" *ngIf="verificationData()?.latitude && verificationData()?.longitude">
+                <span class="label">Live Location</span>
+                <span class="value">
+                  <a [href]="'https://www.google.com/maps?q=' + verificationData()?.latitude + ',' + verificationData()?.longitude" 
+                     target="_blank" 
+                     class="live-location-link"
+                     style="display: inline-flex; align-items: center; gap: 4px; color: #10b981; text-decoration: none; font-weight: 800;">
+                    <mat-icon style="font-size: 16px; width: 16px; height: 16px; margin-right: 4px;">place</mat-icon>
+                    View Live Location
+                  </a>
+                </span>
+              </div>
               <div class="detail-item">
                 <span class="label">Firm Name</span>
                 <span class="value">{{ verificationData()?.firmName || 'N/A' }}</span>
@@ -101,12 +114,42 @@ import { FormsModule } from '@angular/forms';
                  <span>Deferred Units</span>
                  <strong>{{ verificationData()?.rejectedCount || 0 }}</strong>
                </div>
-            </div>
+             </div>
 
-            <div class="disclaimer">
-               <mat-icon>security</mat-icon>
-               <span>This is a digitally generated verification record for authenticated machinery delivery.</span>
-            </div>
+             <!-- Verified Units List -->
+              <div class="verified-machines-section" *ngIf="(verificationData()?.type === 'QIC' || verificationData()?.type === 'BILL') && verificationData()?.applications && verificationData()?.applications?.length">
+                 <div class="section-title">Verified Units</div>
+                 <div class="machine-list">
+                   <div class="machine-card" *ngFor="let app of verificationData()?.applications">
+                     <div class="machine-details">
+                       <div class="machine-detail-row">
+                         <span class="label">Farmer Name</span>
+                         <span class="value">{{ app.farmerName }}</span>
+                       </div>
+                       <div class="machine-detail-row">
+                         <span class="label">CNIC</span>
+                         <span class="value">{{ app.cnic }}</span>
+                       </div>
+                       <div class="machine-detail-row" *ngIf="app.latitude && app.longitude">
+                         <span class="label">Location</span>
+                         <span class="value">
+                           <a [href]="'https://www.google.com/maps?q=' + app.latitude + ',' + app.longitude" 
+                              target="_blank" 
+                              class="live-location-link">
+                             <mat-icon style="font-size: 16px; width: 16px; height: 16px; margin-right: 4px; vertical-align: middle;">place</mat-icon>
+                             View Live Location
+                           </a>
+                         </span>
+                       </div>
+                     </div>
+                   </div>
+                 </div>
+              </div>
+
+             <div class="disclaimer">
+                <mat-icon>security</mat-icon>
+                <span>This is a digitally generated verification record for authenticated machinery delivery.</span>
+             </div>
         </div>
 
         <!-- CNIC PROMPT CARD -->
@@ -121,10 +164,10 @@ import { FormsModule } from '@angular/forms';
             <p class="result-desc">To proceed with verification, please enter the Farmer's CNIC number associated with this application.</p>
             
             <div class="cnic-form">
-               <mat-form-field appearance="outline" class="full-width">
+               <mat-form-field appearance="outline" class="full-width" dir="ltr">
                  <mat-label>Farmer CNIC</mat-label>
                  <input matInput [(ngModel)]="cnicInput" name="cnic" placeholder="e.g. 3520112345678" maxlength="15" (keyup.enter)="verifyWithCnic()">
-                 <mat-icon matPrefix>badge</mat-icon>
+                 <mat-icon matSuffix>badge</mat-icon>
                </mat-form-field>
                
                <button mat-flat-button class="verify-btn" (click)="verifyWithCnic()" [disabled]="!cnicInput() || cnicInput().length < 10">
@@ -149,9 +192,9 @@ import { FormsModule } from '@angular/forms';
         </div>
 
         <footer class="page-footer">
-           <img src="assets/images/cm-logo.png" alt="CM Punjab" class="cm-logo">
+           <img src="assets/pcap_logo.png" alt="PCAP Logo" class="cm-logo">
            <p>© 2026 Punjab Clean Air Program - PCAP</p>
-        </footer>
+        </footer>>
       </div>
     </div>
   `,
@@ -165,8 +208,9 @@ import { FormsModule } from '@angular/forms';
     .verification-page {
       position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center;
       padding: 40px 20px; overflow: hidden; background: #0f172a; font-family: 'Inter', sans-serif;
+      direction: ltr !important;
+      text-align: left !important;
     }
-
     .background-glass {
       position: absolute; top: -10%; right: -10%; width: 60%; height: 60%;
       background: radial-gradient(circle, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0) 70%);
@@ -251,6 +295,28 @@ import { FormsModule } from '@angular/forms';
          &:first-of-type { border-top: none; }
        }
     }
+
+    .verified-machines-section {
+        background: #f8fafc; border-radius: 20px; padding: 20px; margin-bottom: 30px; border: 1px solid #e2e8f0;
+        .section-title { font-size: 12px; font-weight: 900; color: #64748b; margin-top: 0; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .machine-list { display: flex; flex-direction: column; gap: 12px; }
+        .machine-card {
+          background: white; border-radius: 14px; padding: 16px; border: 1px solid #e2e8f0;
+          box-shadow: 0 4px 6px rgba(0,0,0,0.01);
+        }
+        .machine-details { display: flex; flex-direction: column; gap: 8px; }
+        .machine-detail-row {
+          display: flex; justify-content: space-between; align-items: center;
+          .label { font-size: 11px; font-weight: 750; color: #94a3b8; text-transform: uppercase; }
+          .value { font-size: 13px; font-weight: 800; color: #1e293b; }
+          .live-location-link {
+            display: inline-flex; align-items: center; gap: 4px; color: #10b981; font-weight: 800; text-decoration: none;
+            transition: color 0.2s;
+            &:hover { color: #059669; text-decoration: underline; }
+            mat-icon { font-size: 16px; width: 16px; height: 16px; }
+          }
+        }
+     }
 
     .disclaimer {
        display: flex; gap: 12px; align-items: center; color: #94a3b8; padding-top: 20px; border-top: 1px solid #e2e8f0;

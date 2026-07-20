@@ -256,6 +256,23 @@ export class SidebarComponent implements OnInit {
 
         // Step 2: Sort and display all root parents with their children
         const sortedRoots = rootParents.sort((a, b) => (a.placement || 0) - (b.placement || 0));
+        
+        sortedRoots.forEach(parent => {
+          if (parent.subFeatures && parent.subFeatures.some((sf: any) => sf.name.includes('Machines') || sf.route.includes('machines/registration'))) {
+             if (!parent.subFeatures.some((sf: any) => sf.route === '/portal/machines/farming')) {
+                parent.subFeatures.push({
+                   id: 9999,
+                   name: 'Farming Operation',
+                   icon: 'fiber_manual_record',
+                   route: '/portal/machines/farming',
+                   showInSideNav: true,
+                   active: true,
+                   placement: 99
+                });
+             }
+          }
+        });
+
         this.dynamicNavLinks.set(sortedRoots);
 
       } catch (e) {

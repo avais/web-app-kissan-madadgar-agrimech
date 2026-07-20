@@ -323,8 +323,8 @@ import { ReportStateService } from '../../../../core/services/report-state.servi
               </ng-container>
 
               <ng-container matColumnDef="imei">
-                <th mat-header-cell *matHeaderCellDef>Tracker IMEI</th>
-                <td mat-cell *matCellDef="let app" class="mono-text">{{ app.trackerImei || 'N/A' }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ isLegacyReport() ? 'IMEI' : 'Tracker ID' }}</th>
+                <td mat-cell *matCellDef="let app" class="mono-text">{{ getTrackerDisplayValue(app) }}</td>
               </ng-container>
 
 
@@ -444,8 +444,8 @@ import { ReportStateService } from '../../../../core/services/report-state.servi
                             <div class="info-item blue">
                                 <div class="icon-sq"><mat-icon>satellite_alt</mat-icon></div>
                                 <div class="txt">
-                                    <span class="l">TRACKER IMEI</span>
-                                    <span class="v imei">{{ app.trackerImei || 'N/A' }}</span>
+                                    <span class="l">{{ isLegacyReport() ? 'IMEI' : 'TRACKER ID' }}</span>
+                                    <span class="v imei">{{ getTrackerDisplayValue(app) }}</span>
                                 </div>
                             </div>
                         </div>
@@ -907,6 +907,28 @@ export class InspectionReportViewComponent implements OnInit {
   private stateService = inject(ReportStateService);
   syncedApps = signal<Set<number>>(new Set());
 
+  isLegacyReport(): boolean {
+    const r = this.report();
+    if (!r) return false;
+    const reportDateStr = r.createdAt || r.generatedAt;
+    if (!reportDateStr) return false;
+    const reportDate = new Date(reportDateStr);
+    
+    // Cut off date is today at 00:00:00.
+    const cutoffDate = new Date();
+    cutoffDate.setHours(0, 0, 0, 0);
+    
+    return reportDate.getTime() < cutoffDate.getTime();
+  }
+
+  getTrackerDisplayValue(app: any): string {
+    if (this.isLegacyReport()) {
+      return app.trackerImei || app.trackerId || 'N/A';
+    } else {
+      return app.trackerId || app.trackerImei || 'N/A';
+    }
+  }
+
   isConvener = computed(() => {
     const user = this.authService.currentUser();
     if (!user || !user.role) return false;
@@ -1068,7 +1090,8 @@ export class InspectionReportViewComponent implements OnInit {
       if (!app.id || qrMap[app.id]) continue;
 
       const baseUrl = window.location.origin;
-      const qrData = `${baseUrl}/verify-report?type=DIC&id=${app.applicationNumber}`;
+      const identifier = (app.status === 'BOOKED' || (app.id && app.id >= 2079)) ? app.id : app.applicationNumber;
+      const qrData = `${baseUrl}/verify-report?type=DIC&id=${identifier}`;
 
       try {
         qrMap[app.id] = await QRCode.toDataURL(qrData, { 
@@ -1340,14 +1363,14 @@ export class InspectionReportViewComponent implements OnInit {
             app.address || 'N/A', // Address comes from database via Farmer entity
             app.markazName || 'N/A',
             app.uniqueImplementId || 'N/A',
-            app.trackerImei || 'N/A'
+            this.getTrackerDisplayValue(app)
           ];
         });
 
         autoTable(doc, {
           startY: 82,
           margin: { top: 82, bottom: 45 },
-          head: [['Sr. No.', 'Allottee Name', 'CNIC', 'Mailing Address', 'Tehsil', 'machine / implement ID', 'Tracker IMEI No.']],
+          head: [['Sr. No.', 'Allottee Name', 'CNIC', 'Mailing Address', 'Tehsil', 'machine / implement ID', this.isLegacyReport() ? 'IMEI' : 'Tracker ID']],
           body: rows,
           theme: 'grid',
           headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontSize: 8, fontStyle: 'bold', lineWidth: 0.1 },
@@ -1648,7 +1671,8 @@ export class InspectionReportViewComponent implements OnInit {
             
             // Generate QR Code for this application
             const baseUrl = window.location.origin;
-            const qrText = `${baseUrl}/verify-report?type=DIC&id=${app.applicationNumber}`;
+            const identifier = (app.status === 'BOOKED' || (app.id && app.id >= 2079)) ? app.id : app.applicationNumber;
+            const qrText = `${baseUrl}/verify-report?type=DIC&id=${identifier}`;
             try {
               const qrDataUrl = await QRCode.toDataURL(qrText, { margin: 1, width: 100 });
               // Move QR code up so that there must be space for signature
@@ -2281,7 +2305,7 @@ export class InspectionReportViewComponent implements OnInit {
             }
           });
 
-          currentY = (doc as any).lastAutoTable.finalY + 10;
+          currentY = (doc as any).lastAutoTable.finalY + 6;
 
           // Summary Section
           const summaryStartX = pageWidth / 2 - 10;
@@ -2299,39 +2323,44 @@ export class InspectionReportViewComponent implements OnInit {
             { label: 'Govt. Share Balance (To be paid) (PKR)', value: totalGovtShare.toLocaleString() }
           ];
 
-          // Check if the remaining space is enough for the entire summary and footer block (approx 110mm)
-          const pageHeight = doc.internal.pageSize.getHeight();
-          if (currentY + 110 > pageHeight - 40) {
-            doc.addPage();
-            currentY = 60;
-            drawDocFooter(doc);
-          }
+          // Dynamic space allocation helper to ensure zero clipping and elegant page flow
+          const ensureSpace = (neededHeight: number) => {
+            const pHeight = doc.internal.pageSize.getHeight();
+            // Safety margin of 30mm at the bottom for QR code and page number
+            if (currentY + neededHeight > pHeight - 30) {
+              doc.addPage();
+              currentY = 60;
+              drawDocFooter(doc);
+            }
+          };
+
+          // Check and add page if needed. Total height for summary lines is 4 * 6.5 = 26mm plus spacing = 32mm
+          ensureSpace(32);
 
           summaryLines.forEach((line, i) => {
-            doc.rect(margin + 20, currentY, pageWidth - (margin * 2) - 40, 8);
+            doc.rect(margin + 20, currentY, pageWidth - (margin * 2) - 40, 6.5);
             doc.setFont('times', 'normal');
-            doc.text(line.label, margin + 25, currentY + 5.5);
+            doc.text(line.label, margin + 25, currentY + 4.5);
             doc.setFont('times', 'bold');
-            doc.text(line.value, pageWidth - margin - 25, currentY + 5.5, { align: 'right' });
-            currentY += 8;
+            doc.text(line.value, pageWidth - margin - 25, currentY + 4.5, { align: 'right' });
+            currentY += 6.5;
           });
 
-          currentY += 10;
+          currentY += 6;
 
-          // Amount in words
+          // Amount in words section - check and add page if needed. Block needs approx 22mm
+          ensureSpace(22);
+
           doc.setFont('times', 'normal');
           doc.text('Govt. Share Amount in words', margin + 5, currentY);
-          currentY += 5;
-          doc.rect(margin + 5, currentY, pageWidth - (margin * 2) - 10, 8);
+          currentY += 4;
+          doc.rect(margin + 5, currentY, pageWidth - (margin * 2) - 10, 7);
           doc.setFont('times', 'bold');
-          doc.setFontSize(11);
-          doc.text(`${this.amountToWords(totalGovtShare)} Rupees Only`, margin + 10, currentY + 6);
-          currentY += 15;
+          doc.setFontSize(10);
+          doc.text(`${this.amountToWords(totalGovtShare)} Rupees Only`, margin + 10, currentY + 5);
+          currentY += 12;
 
-          // Footer Text
-          doc.setFontSize(9);
-          doc.setFont('times', 'normal');
-          
+          // Footer Text - check and add page if needed. 8 lines * 4.5 = 36mm
           const footerLines = [
             'It is requested that above mentioned amount of Subsidy i.e. (Govt. Share) may kindly be released.',
             '',
@@ -2343,9 +2372,13 @@ export class InspectionReportViewComponent implements OnInit {
             '5. Copy of QIC Report'
           ];
           
+          ensureSpace(36);
+
+          doc.setFontSize(8.5);
+          doc.setFont('times', 'normal');
           footerLines.forEach((line) => {
             doc.text(line, margin + 5, currentY);
-            currentY += 5;
+            currentY += 4.5;
           });
 
           // Add Page Numbers to the Bill PDF

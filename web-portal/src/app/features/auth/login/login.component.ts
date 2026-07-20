@@ -38,45 +38,54 @@ import { RouterModule } from '@angular/router';
       </div>
 
       <div class="login-left">
-        <div class="overlay"></div>
-        <div class="content">
+        <div class="overlay-grid"></div>
+        
+        <!-- Brand Info at the Top -->
+        <div class="brand-header">
           <div class="brand">
             <mat-icon class="logo-icon">eco</mat-icon>
             <h1>Punjab<span>CleanAir</span></h1>
           </div>
-          <p class="subtitle">Ensuring a Greener and Healthier Punjab for All</p>
-          <div class="features-list">
-            <div class="feature-item">
-              <mat-icon>check_circle</mat-icon>
-              <span>Real-time air quality monitoring</span>
-            </div>
-            <div class="feature-item">
-              <mat-icon>check_circle</mat-icon>
-              <span>Emission compliance tracking</span>
-            </div>
-            <div class="feature-item">
-              <mat-icon>check_circle</mat-icon>
-              <span>Eco-innovation project support</span>
-            </div>
+          <p class="subtitle-top">Department of Agriculture & Environmental Protection</p>
+        </div>
+
+        <!-- Super Seeder Content Area (Moved slightly up) -->
+        <div class="machine-content">
+          <div class="machine-info">
+            <span class="machine-badge">Super Seeder</span>
+            <h2 class="machine-title">Eco Sowing with Super Seeder</h2>
+            <p class="machine-description">Super Seeders sow wheat directly into paddy straw, eliminating crop residue burning while preserving soil moisture and nutrients.</p>
+          </div>
+          <div class="machine-image-wrapper">
+            <img src="assets/machine_2.png" alt="Super Seeder" class="machine-image">
           </div>
         </div>
       </div>
       
       <div class="login-right">
         <div class="login-card">
+          <!-- Logos on sides, text in center (same row) -->
+          <div class="login-header-row" *ngIf="!showResetPassword()">
+            <img src="assets/gov_logo.png" alt="Government of Punjab" class="side-logo">
+            <div class="login-header-center">
+              <h2>Welcome Back</h2>
+              <p>Please enter your credentials to access the portal</p>
+            </div>
+            <img src="assets/pcap_logo.png" alt="PCAP" class="side-logo">
+          </div>
+
+          <div class="login-header-row" *ngIf="showResetPassword()">
+            <img src="assets/gov_logo.png" alt="Government of Punjab" class="side-logo">
+            <div class="login-header-center">
+              <h2>Reset password</h2>
+              <p>Submit your account email to reset your password.</p>
+            </div>
+            <img src="assets/pcap_logo.png" alt="PCAP" class="side-logo">
+          </div>
+
           <div class="mobile-brand">
              <mat-icon class="logo-icon">eco</mat-icon>
              <h2>Punjab<span>CleanAir</span></h2>
-          </div>
-          
-          <div class="login-header" *ngIf="!showResetPassword()">
-            <h2>Welcome Back</h2>
-            <p>Please enter your credentials to access the portal</p>
-          </div>
-
-          <div class="login-header" *ngIf="showResetPassword()">
-            <h2>Reset password</h2>
-            <p>Submit your account email to reset your password. You will need new credentials from your administrator.</p>
           </div>
 
           <form *ngIf="!showResetPassword()" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
@@ -124,11 +133,6 @@ import { RouterModule } from '@angular/router';
             <button mat-flat-button color="primary" class="login-btn" type="submit" [disabled]="loginForm.invalid || isLoading()">
               {{isLoading() ? 'Connecting...' : 'Sign In to Portal'}}
             </button>
-            
-            <div class="register-hint">
-              <span>New here?</span>
-              <a href="#">Register as a Partner</a>
-            </div>
           </form>
 
           <form *ngIf="showResetPassword()" [formGroup]="resetForm" (ngSubmit)="onResetSubmit()">
@@ -179,10 +183,11 @@ import { RouterModule } from '@angular/router';
   styles: [`
     .login-container {
       display: flex;
-      min-height: 100vh;
+      height: 100vh;
       background: #ffffff;
       font-family: 'Roboto', sans-serif;
       position: relative;
+      overflow: hidden;
     }
 
     .loading-overlay {
@@ -214,91 +219,190 @@ import { RouterModule } from '@angular/router';
 
     .login-left {
       flex: 1.2;
-      background: linear-gradient(rgba(27, 94, 32, 0.8), rgba(76, 175, 80, 0.9)), 
-                  url('https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&q=80&w=2000') no-repeat center center;
-      background-size: cover;
       position: relative;
       color: white;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 40px;
+      flex-direction: column;
+      padding: 60px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #e65100 0%, #ef6c00 100%) !important;
 
       @media (max-width: 991px) {
         display: none;
       }
     }
 
-    .login-left .content {
-      max-width: 500px;
+    .overlay-grid {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 0);
+      background-size: 24px 24px;
+      opacity: 0.8;
+      z-index: 1;
+    }
+
+    .brand-header {
+      position: absolute;
+      top: 60px;
+      left: 60px;
       z-index: 10;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 15px;
-      margin-bottom: 20px;
       
-      .logo-icon { 
-        font-size: 48px; 
-        width: 48px; 
-        height: 48px; 
-        color: #ffffff;
-      }
-      
-      h1 { 
-        font-size: 36px; 
-        font-weight: 800; 
-        margin: 0;
-        span { opacity: 0.8; }
-      }
-    }
-
-    .subtitle {
-      font-size: 20px;
-      opacity: 0.9;
-      margin-bottom: 40px;
-      line-height: 1.4;
-    }
-
-    .features-list {
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-
-      .feature-item {
+      .brand {
         display: flex;
         align-items: center;
-        gap: 15px;
-        font-size: 18px;
-        font-weight: 500;
+        gap: 12px;
+        margin-bottom: 6px;
         
-        mat-icon {
-          color: #ffffff;
+        .logo-icon {
+          font-size: 36px;
+          width: 36px;
+          height: 36px;
+          color: white;
+        }
+        
+        h1 {
+          font-size: 28px;
+          font-weight: 850;
+          margin: 0;
+          span {
+            font-weight: 400;
+            opacity: 0.85;
+          }
         }
       }
+      
+      .subtitle-top {
+        font-size: 11px;
+        opacity: 0.7;
+        margin: 0;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        font-weight: 600;
+      }
+    }
+
+    .machine-content {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      z-index: 10;
+      margin-top: 100px;
+    }
+
+    .machine-info {
+      padding: 0;
+      text-align: left;
+      
+      .machine-badge {
+        display: inline-block;
+        padding: 6px 16px;
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(8px);
+        border-radius: 30px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 1.5px;
+        margin-bottom: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      
+      .machine-title {
+        font-size: 32px;
+        font-weight: 850;
+        margin: 0 0 12px;
+        letter-spacing: -0.5px;
+        line-height: 1.2;
+      }
+      
+      .machine-description {
+        font-size: 15px;
+        opacity: 0.85;
+        line-height: 1.6;
+        margin: 0;
+        max-width: 480px;
+      }
+    }
+
+    .machine-image-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 20px;
+      
+      .machine-image {
+        max-width: 90%;
+        max-height: 280px;
+        object-fit: contain;
+        filter: drop-shadow(0 20px 30px rgba(0,0,0,0.3));
+        animation: floatImage 6s ease-in-out infinite alternate;
+      }
+    }
+
+    @keyframes floatImage {
+      0% { transform: translateY(0px) rotate(0deg); }
+      100% { transform: translateY(-12px) rotate(1deg); }
     }
 
     .login-right {
       flex: 1;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
-      padding: 40px;
+      padding: 48px 40px 40px;
       background: #f8fafc;
+      height: 100vh;
+      overflow: hidden;
     }
 
     .login-card {
       width: 100%;
       max-width: 450px;
-      padding: 40px;
+      padding: 32px;
       background: white;
       border-radius: 24px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.05);
 
       @media (max-width: 576px) {
         padding: 24px;
+      }
+    }
+
+    .login-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+      width: 100%;
+      
+      .side-logo {
+        height: 52px;
+        width: 52px;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+      
+      .login-header-center {
+        flex: 1;
+        text-align: center;
+        
+        h2 { 
+          font-size: 22px; 
+          font-weight: 800; 
+          color: #1e293b; 
+          margin: 0 0 4px; 
+          line-height: 1.2;
+        }
+        p { 
+          color: #64748b; 
+          font-size: 11px; 
+          margin: 0; 
+          line-height: 1.4;
+        }
       }
     }
 
@@ -331,7 +435,7 @@ import { RouterModule } from '@angular/router';
     .actions {
       display: flex;
       justify-content: flex-end;
-      margin-bottom: 24px;
+      margin-bottom: 16px;
       
       .forgot-link {
         color: #4CAF50;
@@ -344,12 +448,12 @@ import { RouterModule } from '@angular/router';
 
     .login-btn {
       width: 100%;
-      height: 56px;
+      height: 52px;
       border-radius: 12px;
       font-size: 16px;
       font-weight: 700;
       background-color: #1B5E20 !important;
-      margin-bottom: 24px;
+      margin-bottom: 16px;
     }
 
     .captcha-container {

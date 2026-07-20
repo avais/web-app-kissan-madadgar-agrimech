@@ -561,19 +561,36 @@ export class FarmerShareReleaseRequestsComponent implements OnInit {
 
   loadCounts() {
     this.service.getSummaryCounts().subscribe(stats => {
-      this.dicApprovedCount.set(stats.dicApproved || 0);
-      this.subsidyRequestedCount.set(stats.subsidyRequested || 0);
-      this.subsidyPaidCount.set((stats.subsidyPaid || 0) + (stats.completed || 0));
+      if (this.currentStatus() !== 'DIC_APPROVED') {
+        this.dicApprovedCount.set(stats.dicApproved || 0);
+      }
+      if (this.currentStatus() !== 'SUBSIDY_REQUESTED') {
+        this.subsidyRequestedCount.set(stats.subsidyRequested || 0);
+      }
+      if (this.currentStatus() !== 'SUBSIDY_PAID') {
+        this.subsidyPaidCount.set((stats.subsidyPaid || 0) + (stats.completed || 0));
+      }
     });
   }
 
   loadApplications() {
     this.isLoading.set(true);
-    this.service.list(undefined, this.currentStatus(), undefined, undefined, this.currentPage, this.pageSize)
+    let statusParam: string | string[] = this.currentStatus();
+    if (statusParam === 'SUBSIDY_PAID') {
+      statusParam = ['SUBSIDY_PAID', 'COMPLETED'];
+    }
+    this.service.list(undefined, statusParam, undefined, undefined, this.currentPage, this.pageSize)
       .pipe(finalize(() => this.isLoading.set(false)))
       .subscribe(res => {
         this.applications.set(res.content);
         this.totalCount.set(res.totalElements);
+        if (this.currentStatus() === 'DIC_APPROVED') {
+          this.dicApprovedCount.set(res.totalElements);
+        } else if (this.currentStatus() === 'SUBSIDY_REQUESTED') {
+          this.subsidyRequestedCount.set(res.totalElements);
+        } else if (this.currentStatus() === 'SUBSIDY_PAID') {
+          this.subsidyPaidCount.set(res.totalElements);
+        }
       });
   }
 

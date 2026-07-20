@@ -21,4 +21,6 @@ export interface ReportVerificationDto {
     totalApps?: number;
     passedCount?: number;
     rejectedCount?: number;
+    latitude?: number;
+    longitude?: number;
 }

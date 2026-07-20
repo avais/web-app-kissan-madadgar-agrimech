@@ -36,6 +36,11 @@ export interface RegionalReport {
   ssBillsCleared: number;
 }
 
+export interface SubsidyDisbursementFirmwiseReport {
+  firmName: string;
+  farmerShareReleased: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -53,5 +58,9 @@ export class ReportingService {
 
   getRegionalWiseReport(): Observable<RegionalReport[]> {
     return this.http.get<RegionalReport[]>(`${this.apiUrl}/regional-wise`);
+  }
+
+  getSubsidyDisbursementFirmwiseReport(): Observable<SubsidyDisbursementFirmwiseReport[]> {
+    return this.http.get<SubsidyDisbursementFirmwiseReport[]>(`${this.apiUrl}/subsidy-disbursement-firmwise`);
   }
 }

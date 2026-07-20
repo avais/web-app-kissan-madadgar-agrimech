@@ -13,6 +13,7 @@ import { HttpClient } from '@angular/common/http';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.component';
+import { BidiModule } from '@angular/cdk/bidi';
 
 @Component({
   selector: 'app-imei-verification',
@@ -28,10 +29,11 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
     MatCardModule,
     MatProgressSpinnerModule,
     MatDividerModule,
-    RouterModule
+    RouterModule,
+    BidiModule
   ],
   template: `
-    <div class="verify-page">
+    <div class="verify-page" dir="ltr">
       <div class="glass-bg no-print"></div>
 
       <div class="container">
@@ -42,8 +44,8 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
             <h1>Punjab<span>CleanAir</span></h1>
           </div>
           <div class="header-text">
-            <h2>IMEI Verification Portal</h2>
-            <p>Enter your 15-digit tracker IMEI to verify application status and real-time data.</p>
+            <h2>IMEI & Tracker ID Verification Portal</h2>
+            <p>Enter your 15-digit tracker IMEI or unique Tracker ID to verify application status and real-time data.</p>
           </div>
         </div>
 
@@ -51,7 +53,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
         <div class="action-toolbar no-print" *ngIf="resultData()">
           <div class="charging-alert-web">
             <mat-icon>battery_charging_full</mat-icon>
-            <span>{{ chargingInstructionsUrdu }}</span>
+            <span>{{ chargingInstructions }}</span>
           </div>
           <button mat-flat-button color="accent" class="journey-btn" (click)="openJourneyDialog()" *ngIf="resultData()?.hasTrackingData">
             <mat-icon>route</mat-icon>
@@ -67,17 +69,17 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
         <div class="search-box-container no-print">
           <mat-card class="search-card">
             <form [formGroup]="verifyForm" (ngSubmit)="onVerify()">
-              <mat-form-field appearance="outline" class="imei-field">
-                <mat-label>Enter 15-digit IMEI Number</mat-label>
-                <input matInput formControlName="imei" placeholder="e.g. 863482061234567" maxlength="15">
-                <mat-icon matPrefix>satellite_alt</mat-icon>
-                <mat-error *ngIf="verifyForm.get('imei')?.hasError('required')">IMEI is required</mat-error>
-                <mat-error *ngIf="verifyForm.get('imei')?.hasError('pattern')">Must be a 15-digit number</mat-error>
+              <mat-form-field appearance="outline" class="imei-field" dir="ltr">
+                <mat-label>Enter either IMEI or Tracker ID</mat-label>
+                <input matInput formControlName="imei" placeholder="e.g. 863482061234567 or TRK-AAA-0001" maxlength="30">
+                <mat-icon matSuffix>satellite_alt</mat-icon>
+                <mat-error *ngIf="verifyForm.get('imei')?.hasError('required')">IMEI or Tracker ID is required</mat-error>
+                <mat-error *ngIf="verifyForm.get('imei')?.hasError('pattern')">Invalid IMEI or Tracker ID format</mat-error>
               </mat-form-field>
               <button mat-flat-button color="primary" class="verify-btn" [disabled]="verifyForm.invalid || isLoading()">
                 <mat-icon *ngIf="!isLoading()">verified</mat-icon>
                 <mat-spinner diameter="24" *ngIf="isLoading()"></mat-spinner>
-                <span>{{ isLoading() ? 'Verifying...' : 'Verify IMEI Now' }}</span>
+                <span>{{ isLoading() ? 'Verifying...' : 'Verify Now' }}</span>
               </button>
             </form>
           </mat-card>
@@ -104,7 +106,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
             <div class="sticker-info">
               <div class="sticker-row">
                 <span class="sticker-label">IOT Device Id #:</span>
-                <span class="sticker-value">IMEI{{ resultData().imei }}</span>
+                <span class="sticker-value">{{ resultData().trackerId || 'N/A' }}</span>
               </div>
               <div class="sticker-row">
                 <span class="sticker-label">Device Configuration:</span>
@@ -122,20 +124,23 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
           <div class="sticker-right">
             <div class="sticker-arrow">
               <span class="arrow-symbol">&#x2191;</span>
-              <span class="arrow-text">اوپر کی طرف</span>
+              <span class="arrow-text">UPWARD</span>
+            </div>
+            <div class="sticker-serial">
+              Serial No #: {{ resultData().imei ? resultData().imei.slice(-6) : 'N/A' }}
             </div>
             <div class="sticker-divider-h"></div>
             <div class="sticker-urdu">
-              <p class="urdu-title">چارج کرنے کا طریقہ:</p>
-              <p class="urdu-line">&#x2022; چارجنگ کور کو کھولیں</p>
-              <p class="urdu-line">&#x2022; وینٹیلیشن ہول کو کھولیں</p>
-              <p class="urdu-line">&#x2022; جب تک چارجر کی سبز لائٹ آن ہو تب تک چارجنگ کریں</p>
-              <p class="urdu-line">&#x2022; سرخ لائٹ کا مطلب ہے چارجنگ ہو رہی ہے</p>
+              <p class="urdu-title">Charging Instructions:</p>
+              <p class="urdu-line">&#x2022; Open charging cover</p>
+              <p class="urdu-line">&#x2022; Open ventilation hole</p>
+              <p class="urdu-line">&#x2022; Charge until the green light turns on</p>
+              <p class="urdu-line">&#x2022; Red light indicates charging is in progress</p>
             </div>
             <div class="sticker-divider-h"></div>
             <div class="sticker-warning">
-              <p>نوٹ: سٹیکر اور QC ہٹانے سے وارنٹی ختم ہو جائے گی</p>
-              <p class="big-urdu-warning">{{ chargingInstructionsUrdu }}</p>
+              <p>Note: Removing sticker and QC voids warranty</p>
+              <p class="big-urdu-warning">{{ chargingInstructions }}</p>
             </div>
           </div>
         </div>
@@ -199,7 +204,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
                 </div>
                 <div class="implement-text">
                   <h3>{{ resultData().deviceModel || 'IoT Tracker X1' }}</h3>
-                  <p>IMEI: {{ resultData().imei }}</p>
+                  <p>Tracker ID: {{ resultData().trackerId || resultData().imei }}</p>
                   <span class="badge" [class.badge-success]="resultData().isConfigured" [class.badge-warning]="!resultData().isConfigured">
                     {{ resultData().isConfigured ? 'Configured' : 'Ready to Install' }}
                   </span>
@@ -261,6 +266,8 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
       overflow-x: hidden;
       padding-bottom: 80px;
       font-family: 'Outfit', 'Inter', sans-serif;
+      direction: ltr !important;
+      text-align: left !important;
     }
     .glass-bg {
       position: absolute; top: -200px; right: -100px; width: 600px; height: 600px;
@@ -297,8 +304,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
           align-items: center;
           gap: 12px;
           font-weight: 950;
-          font-size: 32px;
-          direction: rtl;
+          font-size: 24px;
           box-shadow: 0 4px 12px rgba(249, 115, 22, 0.1);
           mat-icon { color: #f97316; font-size: 36px; width: 36px; height: 36px; }
         }
@@ -430,7 +436,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
       .location-body .tracking-stats { grid-template-columns: 1fr 1fr !important; gap: 12px; }
       .action-toolbar {
         flex-direction: column-reverse;
-        .charging-alert-web { width: 100%; justify-content: center; margin: 0; box-sizing: border-box; font-size: 20px; }
+        .charging-alert-web { width: 100%; justify-content: center; margin: 0; box-sizing: border-box; font-size: 18px; }
       }
       .public-footer { padding: 24px 12px; }
     }
@@ -552,7 +558,6 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
           font-size: 18px;
           font-weight: 900;
           color: #000;
-          direction: rtl;
           text-align: center;
         }
         .arrow-symbol {
@@ -564,6 +569,17 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
         }
       }
 
+      .sticker-serial {
+        font-size: 13px;
+        font-weight: 900;
+        color: #000;
+        letter-spacing: 0.5px;
+        margin: 2px 0 6px 0;
+        text-align: center;
+        width: 100%;
+        font-family: monospace;
+      }
+
       .sticker-divider-h {
         width: 100%;
         height: 1px;
@@ -573,8 +589,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
 
       .sticker-urdu {
         width: 100%;
-        text-align: right;
-        direction: rtl;
+        text-align: left;
         .urdu-title {
           font-size: 11px;
           font-weight: 900;
@@ -591,8 +606,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
 
       .sticker-warning {
         width: 100%;
-        text-align: right;
-        direction: rtl;
+        text-align: left;
         margin-top: 2px;
         p {
           font-size: 9px;
@@ -602,7 +616,7 @@ import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.comp
           font-style: italic;
         }
         .big-urdu-warning {
-          font-size: 28px !important;
+          font-size: 24px !important;
           font-weight: 950 !important;
           font-style: normal !important;
           margin-top: 15px !important;
@@ -627,32 +641,32 @@ export class ImeiVerificationComponent implements OnInit {
   errorMessage = signal<string | null>(null);
   currentAddress = signal<string | null>(null);
 
-  get chargingInstructionsUrdu(): string {
+  get chargingInstructions(): string {
     const data = this.resultData();
     if (!data) return '';
     
     // Logic: 12V -> 5 hours, else (null/17V) -> 3 hours
     if (data.charger?.toString().includes('12')) {
-      return 'زیادہ سے زیادہ 5 گھنٹے چارج کریں';
+      return 'Charge Maximum 5 Hours';
     }
-    return 'زیادہ سے زیادہ 3 گھنٹے چارج کریں';
+    return 'Charge Maximum 3 Hours';
   }
 
   verifyForm = this.fb.group({
-    imei: ['', [Validators.required, Validators.pattern(/^[0-9]{15}$/)]]
+    imei: ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9\-]+$/)]]
   });
 
   get qrUrl(): string {
-    const currentImei = this.verifyForm.get('imei')?.value;
-    if (!currentImei) return '';
-    const fullUrl = `${environment.apiUrl}/imei-verification?imei=${currentImei}`;
+    const value = this.resultData()?.trackerId || this.resultData()?.imei || this.verifyForm.get('imei')?.value;
+    if (!value) return '';
+    const fullUrl = `${environment.apiUrl}/imei-verification?imei=${value}`;
     return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(fullUrl)}`;
   }
 
   ngOnInit() {
     this.route.queryParams.subscribe(params => {
       const imei = params['imei'];
-      if (imei && /^[0-9]{15}$/.test(imei)) {
+      if (imei && /^[a-zA-Z0-9\-]+$/.test(imei)) {
         this.verifyForm.patchValue({ imei });
         this.onVerify();
       }
@@ -676,7 +690,7 @@ export class ImeiVerificationComponent implements OnInit {
           this.reverseGeocode(res.latitude, res.longitude);
         }
       },
-      error: (err) => { this.isLoading.set(false); this.errorMessage.set(err.error?.message || 'Verification failed. Please check the IMEI and try again.'); }
+      error: (err) => { this.isLoading.set(false); this.errorMessage.set(err.error?.message || 'Verification failed. Please check the IMEI or Tracker ID and try again.'); }
     });
   }
 
@@ -694,7 +708,7 @@ export class ImeiVerificationComponent implements OnInit {
   }
 
   openJourneyDialog() {
-    const currentImei = this.verifyForm.get('imei')?.value;
+    const currentImei = this.resultData()?.imei || this.verifyForm.get('imei')?.value;
     if (!currentImei) return;
 
     this.dialog.open(MapJourneyDialogComponent, {

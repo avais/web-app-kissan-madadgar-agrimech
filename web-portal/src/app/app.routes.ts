@@ -103,6 +103,23 @@ export const routes: Routes = [
                 ]
             },
             {
+                path: 'machines/registration',
+                children: [
+                    {
+                        path: '',
+                        loadComponent: () => import('./features/portal/machines-registration/machines-registration.component').then(m => m.MachinesRegistrationComponent)
+                    },
+                    {
+                        path: 'history/:id',
+                        loadComponent: () => import('./features/portal/machines-registration/fleet-history-details.component').then(m => m.FleetHistoryDetailsComponent)
+                    }
+                ]
+            },
+            {
+                path: 'machines/farming',
+                loadComponent: () => import('./features/portal/farming-operation/farming-operation.component').then(m => m.FarmingOperationComponent)
+            },
+            {
                 path: 'roles',
                 children: [
                     {
@@ -154,6 +171,10 @@ export const routes: Routes = [
                     {
                         path: 'consolidated-intelligence',
                         loadComponent: () => import('./features/portal/reporting/subs/consolidated-report/consolidated-report.component').then(m => m.ConsolidatedReportComponent)
+                    },
+                    {
+                        path: 'subsidy-disbursement-firmwise',
+                        loadComponent: () => import('./features/portal/reporting/subs/subsidy-disbursement-firmwise/subsidy-disbursement-firmwise.component').then(m => m.SubsidyDisbursementFirmwiseComponent)
                     }
                 ]
             },

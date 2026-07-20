@@ -34,7 +34,7 @@ import * as L from 'leaflet';
             <mat-icon class="icon">app_registration</mat-icon>
             <div class="title-group">
                 <h3>Associate Tracker</h3>
-                <p>Verify and Link IMEI to Application</p>
+                <p>Verify and Link IMEI / Tracker ID to Application</p>
             </div>
             <button mat-icon-button (click)="close()" class="close-btn"><mat-icon>close</mat-icon></button>
         </header>
@@ -56,8 +56,8 @@ import * as L from 'leaflet';
 
         <div class="imei-entry">
             <mat-form-field appearance="outline" class="full-width luxe-field">
-                <mat-label>Tracker IMEI Serial</mat-label>
-                <input matInput [(ngModel)]="imei" placeholder="e.g. 35821010..." (ngModelChange)="isVerified.set(false)">
+                <mat-label>Tracker IMEI or Tracker ID</mat-label>
+                <input matInput [(ngModel)]="imei" placeholder="e.g. IMEI or Tracker ID" (ngModelChange)="isVerified.set(false)">
                 <mat-icon matPrefix>developer_board</mat-icon>
             </mat-form-field>
 
@@ -80,6 +80,10 @@ import * as L from 'leaflet';
             </div>
 
             <div class="location-details" *ngIf="calibData()">
+                <div class="detail" *ngIf="calibData()?.trackerId">
+                    <label>Tracker ID</label>
+                    <code>{{ calibData()?.trackerId }}</code>
+                </div>
                 <div class="detail">
                     <label>Lat/Long</label>
                     <code>{{ calibData()?.latitude }}, {{ calibData()?.longitude }}</code>
@@ -106,7 +110,7 @@ import * as L from 'leaflet';
       <div class="no-signal-overlay" *ngIf="!isVerified() && !isVerifying() && !hasAttempted()">
          <div class="empty-state">
              <mat-icon>map</mat-icon>
-             <p>Map will center once IMEI signal is locked</p>
+             <p>Map will center once tracker signal is locked</p>
          </div>
       </div>
     </div>

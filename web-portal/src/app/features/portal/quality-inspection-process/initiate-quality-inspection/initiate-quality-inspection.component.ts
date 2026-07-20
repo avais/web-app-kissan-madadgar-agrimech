@@ -112,7 +112,7 @@ import { forkJoin, map, switchMap, catchError, of } from 'rxjs';
               <div class="card-header">
                   <div class="header-top">
                     <div class="app-id">
-                      <div class="tracker-status-flag" *ngIf="!app.trackerImei">
+                      <div class="tracker-status-flag" *ngIf="!(app.trackerImei || app.trackerId)">
                           <mat-icon>lock</mat-icon>
                           <span>Tracker Unlinked</span>
                       </div>
@@ -121,10 +121,10 @@ import { forkJoin, map, switchMap, catchError, of } from 'rxjs';
                     </div>
                   <div class="header-actions">
                       <button mat-flat-button class="attach-tracker-btn" 
-                              [class.attached]="!!app.trackerImei"
+                              [class.attached]="!!(app.trackerImei || app.trackerId)"
                               (click)="attachTracker(app); $event.stopPropagation()">
-                          <mat-icon>{{ app.trackerImei ? 'check_circle' : 'add_link' }}</mat-icon>
-                          <span>{{ app.trackerImei ? 'Tracker Attached' : 'Attach Tracker' }}</span>
+                          <mat-icon>{{ (app.trackerImei || app.trackerId) ? 'check_circle' : 'add_link' }}</mat-icon>
+                          <span>{{ (app.trackerImei || app.trackerId) ? 'Tracker Attached' : 'Attach Tracker' }}</span>
                       </button>
                       <div class="status-chip" [attr.data-status]="app.status">
                         <mat-icon>{{ app.status === 'QIC_DEFFERED' ? 'warning' : 'info' }}</mat-icon>
@@ -160,11 +160,11 @@ import { forkJoin, map, switchMap, catchError, of } from 'rxjs';
                     <span class="val">{{ app.cnic }}</span>
                   </div>
                 </div>
-                <div class="details-row" *ngIf="app.trackerImei">
+                <div class="details-row" *ngIf="app.trackerImei || app.trackerId">
                   <div class="icon-box imei"><mat-icon>satellite_alt</mat-icon></div>
                   <div class="details">
-                    <span class="label">Tracker IMEI</span>
-                    <span class="val mono">{{ app.trackerImei }}</span>
+                    <span class="label">Tracker ID / IMEI</span>
+                    <span class="val mono">{{ app.trackerId || app.trackerImei }}</span>
                   </div>
                 </div>
                 
@@ -174,12 +174,12 @@ import { forkJoin, map, switchMap, catchError, of } from 'rxjs';
                 </div>
               </div>
 
-              <div class="card-selection-layer" *ngIf="app.trackerImei">
+              <div class="card-selection-layer" *ngIf="app.trackerImei || app.trackerId">
                 <mat-icon>{{ selectedApps().has(app.id!) ? 'check_circle' : 'add_circle_outline' }}</mat-icon>
                 <span>{{ selectedApps().has(app.id!) ? 'SELECTED' : 'CLICK TO SELECT' }}</span>
               </div>
 
-              <div class="card-blocked-layer" *ngIf="!app.trackerImei">
+              <div class="card-blocked-layer" *ngIf="!(app.trackerImei || app.trackerId)">
                  <div class="lock-circle"><mat-icon>lock_outline</mat-icon></div>
                  <span class="block-msg">ATTACH TRACKER FIRST</span>
                  <button mat-stroked-button class="inner-attach-btn" (click)="attachTracker(app); $event.stopPropagation()">
@@ -252,11 +252,11 @@ import { forkJoin, map, switchMap, catchError, of } from 'rxjs';
                 </ng-container>
 
                 <ng-container matColumnDef="imei">
-                  <th mat-header-cell *matHeaderCellDef> Assigned IMEI </th>
+                  <th mat-header-cell *matHeaderCellDef> Assigned Tracker </th>
                   <td mat-cell *matCellDef="let element">
                     <div class="imei-pill">
                       <mat-icon>satellite_alt</mat-icon>
-                      <span>{{ element.trackerImei }}</span>
+                      <span>{{ element.trackerId || element.trackerImei }}</span>
                     </div>
                   </td>
                 </ng-container>
@@ -603,7 +603,7 @@ export class InitiateQualityInspectionComponent implements OnInit {
 
   toggleSelection(app: FarmerApplicationPayload) {
     if (!app.id) return;
-    if (!app.trackerImei) {
+    if (!(app.trackerImei || app.trackerId)) {
         this.snackBar.open('Please attach a tracker before selecting this application.', 'OK', { duration: 3000 });
         return;
     }

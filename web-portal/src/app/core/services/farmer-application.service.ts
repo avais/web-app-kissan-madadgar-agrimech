@@ -58,6 +58,7 @@ export interface FarmerApplicationPayload {
     createdAt?: string;
     updatedAt?: string;
     trackerImei?: string;
+    trackerId?: string;
     trackerBatchNumber?: number;
     qicRemarks?: string;
     trackerPictorialEvidence?: string;

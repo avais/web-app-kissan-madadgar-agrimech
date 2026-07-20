@@ -14,13 +14,14 @@ import { DragDropModule } from '@angular/cdk/drag-drop';
 import { environment } from '@env/environment';
 import { tractorMapIconLeafletOptions } from '@app/shared/map/tractor-map-marker';
 import * as L from 'leaflet';
-import 'leaflet-rotatedmarker'; // Make sure this is installed via npm install leaflet-rotatedmarker @types/leaflet-rotatedmarker
+import 'leaflet-rotatedmarker';
+import { FarmingTelemetryChartsComponent } from './farming-telemetry-charts.component';
 
 export interface MapJourneyData {
   imei: string;
-  /** Shown in header when provided (e.g. from farmer application or live report). */
   farmerName?: string;
   cnic?: string;
+  rental?: any;
 }
 
 @Component({
@@ -38,216 +39,288 @@ export interface MapJourneyData {
     MatProgressSpinnerModule,
     FormsModule,
     ReactiveFormsModule,
-    DragDropModule
+    DragDropModule,
+    FarmingTelemetryChartsComponent
   ],
   providers: [DatePipe],
   template: `
-    <div class="journey-dialog">
-      <!-- Fullscreen Map Background -->
-      <div id="journey-map" class="map-box" [class.dark-mode]="isDarkMode() && !isSatelliteView()"></div>
-
-      <!-- Compact Overlay Interface (HUD Style) -->
-      <div class="hud-container">
+    <div class="split-journey-container">
+      
+      <!-- Left Panel: Controls, Timeline, Info & Graphs -->
+      <div class="controls-sidebar-panel">
         
-        <!-- Header HUD -->
-        <header class="hud-header glass" cdkDrag cdkDragBoundary=".journey-dialog">
+        <!-- Header -->
+        <header class="hud-header glass">
             <div class="h-left">
-                <mat-icon class="pulse-icon">route</mat-icon>
+                <mat-icon class="pulse-icon">{{ data.rental ? 'agriculture' : 'route' }}</mat-icon>
                 <div class="h-txt">
-                    <span class="h-title">ASSET JOURNEY EXPLORER</span>
-                    <span class="h-sub mono">IMEI: {{ data.imei }}</span>
-                    <span class="h-sub farmer-line" *ngIf="data.farmerName">Farmer: {{ data.farmerName }}</span>
-                    <span class="h-sub mono" *ngIf="data.cnic">CNIC: {{ data.cnic }}</span>
+                    <span class="h-title">{{ data.rental ? 'VIEW RENTAL SERVICE' : 'ASSET JOURNEY EXPLORER' }}</span>
+                    <span class="h-sub mono" *ngIf="!data.rental">IMEI: {{ data.imei }}</span>
+                    <span class="h-sub mono" *ngIf="data.rental">Booking ID: #FL-{{ data.rental?.id }}</span>
+                    <span class="h-sub farmer-line" *ngIf="data.farmerName && !data.rental">Farmer: {{ data.farmerName }}</span>
+                    <span class="h-sub mono" *ngIf="data.cnic && !data.rental">CNIC: {{ data.cnic }}</span>
                 </div>
             </div>
             <div class="h-right">
-                <button mat-icon-button (click)="toggleBaseMap()" class="c-btn" [class.layer-active]="isSatelliteView()" title="{{ isSatelliteView() ? 'Street map' : 'Satellite imagery' }}">
+                <button mat-icon-button (click)="toggleBaseMap()" class="c-btn" [class.layer-active]="isSatelliteView()">
                     <mat-icon>{{ isSatelliteView() ? 'map' : 'satellite_alt' }}</mat-icon>
                 </button>
-                <button mat-icon-button (click)="toggleTheme()" class="c-btn" title="Toggle Map Theme">
+                <button mat-icon-button (click)="toggleTheme()" class="c-btn">
                     <mat-icon>{{ isDarkMode() ? 'light_mode' : 'dark_mode' }}</mat-icon>
                 </button>
                 <button mat-icon-button (click)="close()" class="c-btn"><mat-icon>close</mat-icon></button>
             </div>
         </header>
 
-        <!-- Bottom dock: date range + playback (single panel — frees map area) -->
-        <div class="playback-hud glass" cdkDrag cdkDragBoundary=".journey-dialog">
-            <div class="hud-drag-handle">
-                <mat-icon class="drag-icon">drag_indicator</mat-icon>
-                <div class="drag-title">Journey</div>
-                <button *ngIf="journeyData().length > 0" mat-icon-button class="collapse-btn" (click)="togglePanel()" [title]="isPanelCollapsed() ? 'Expand timeline, presets & playback' : 'Compact view (range + key stats)'">
-                    <mat-icon>{{ isPanelCollapsed() ? 'expand_more' : 'expand_less' }}</mat-icon>
-                </button>
+        <!-- Service details -->
+        <div class="service-details-card glass" *ngIf="data.rental">
+            <div class="section-title">
+                <mat-icon>info</mat-icon>
+                <span>Service Details</span>
             </div>
-
-            <div class="dock-date-section">
-                <div class="collapsed-journey-strip" *ngIf="journeyData().length > 0 && isPanelCollapsed()">
-                    <span class="c-range-pill" [title]="activeRangeTitle()">{{ activeRangeLabel() }}</span>
-                    <span class="c-sep" aria-hidden="true"></span>
-                    <span class="c-stat"><span class="c-lbl">Dist</span> <span class="c-num">{{ totalDistanceKm() | number:'1.2-2' }}</span><span class="c-unit">km</span></span>
-                    <span class="c-sep" aria-hidden="true"></span>
-                    <span class="c-stat"><span class="c-lbl">Speed</span> <span class="c-num">{{ currentSpeedKmh() | number:'1.0-0' }}</span><span class="c-unit">km/h</span></span>
-                    <span class="c-sep" aria-hidden="true"></span>
-                    <span class="c-stat"><span class="c-lbl">Top</span> <span class="c-num">{{ topSpeed() | number:'1.0-0' }}</span><span class="c-unit">km/h</span></span>
-                    <span class="c-sep" aria-hidden="true"></span>
-                    <span class="c-stat"><span class="c-lbl">Min</span> <span class="c-num">{{ minSpeed() | number:'1.0-0' }}</span><span class="c-unit">km/h</span></span>
-                    <span class="c-sep" aria-hidden="true"></span>
-                    <span class="c-stat c-acres"><span class="c-lbl">Acres</span> <span class="c-num">{{ estArea() | number:'1.2-2' }}</span></span>
-                </div>
-
-                <ng-container *ngIf="journeyData().length === 0 || !isPanelCollapsed()">
-                    <div class="preset-filters compact">
-                        <button mat-flat-button type="button" [class.active-filter]="activeFilter() === 'today'" (click)="setFilter('today')" title="From midnight today">Today</button>
-                        <button mat-flat-button type="button" [class.active-filter]="activeFilter() === 'week'" (click)="setFilter('week')" title="Last 7 days">7d</button>
-                        <button mat-flat-button type="button" [class.active-filter]="activeFilter() === 'month'" (click)="setFilter('month')" title="Last month">1 mo</button>
-                        <button mat-flat-button type="button" [class.active-filter]="activeFilter() === '6months'" (click)="setFilter('6months')" title="Last 6 months">6 mo</button>
-                        <button mat-flat-button type="button" [class.active-filter]="activeFilter() === 'year'" (click)="setFilter('year')" title="Last year">1 yr</button>
-                        <button mat-icon-button type="button" class="cal-btn" [class.active-filter]="activeFilter() === 'custom'" (click)="toggleCustomRange()" title="Custom date range">
-                            <mat-icon>date_range</mat-icon>
-                        </button>
-                    </div>
-                    <div class="custom-date-form" *ngIf="showCustomRange()">
-                        <mat-form-field appearance="outline" class="date-field">
-                            <mat-label>Start</mat-label>
-                            <input matInput [matDatepicker]="startPicker" [formControl]="startDateCtrl">
-                            <mat-datepicker-toggle matIconSuffix [for]="startPicker"></mat-datepicker-toggle>
-                            <mat-datepicker #startPicker></mat-datepicker>
-                        </mat-form-field>
-                        <span class="date-separator">–</span>
-                        <mat-form-field appearance="outline" class="date-field">
-                            <mat-label>End</mat-label>
-                            <input matInput [matDatepicker]="endPicker" [formControl]="endDateCtrl">
-                            <mat-datepicker-toggle matIconSuffix [for]="endPicker"></mat-datepicker-toggle>
-                            <mat-datepicker #endPicker></mat-datepicker>
-                        </mat-form-field>
-                        <button mat-flat-button class="apply-btn" (click)="applyCustomRange()" [disabled]="!startDateCtrl.value || !endDateCtrl.value">Apply</button>
-                    </div>
-                </ng-container>
-            </div>
-
-            <div class="hud-body" *ngIf="journeyData().length > 0 && !isPanelCollapsed()">
             
-            <!-- Journey Summary Stats -->
-            <div class="summary-stats">
-              <div class="s-box">
-                <mat-icon class="c-blue">route</mat-icon>
-                <div class="s-val">{{ totalDistanceKm() | number:'1.2-2' }} <small>km</small></div>
-                <div class="s-lbl">DISTANCE</div>
-              </div>
-              <div class="s-box">
-                <mat-icon class="c-red">keyboard_double_arrow_up</mat-icon>
-                <div class="s-val">{{ topSpeed() | number:'1.0-0' }} <small>km/h</small></div>
-                <div class="s-lbl">TOP SPEED</div>
-              </div>
-              <div class="s-box">
-                <mat-icon class="c-orange">keyboard_arrow_down</mat-icon>
-                <div class="s-val">{{ minSpeed() | number:'1.0-0' }} <small>km/h</small></div>
-                <div class="s-lbl">MIN SPEED</div>
-              </div>
-              <div class="s-box">
-                <mat-icon class="c-green">grass</mat-icon>
-                <div class="s-val">{{ estArea() | number:'1.1-2' }} <small>Acres</small></div>
-                <div class="s-lbl">EST. AREA</div>
-              </div>
-            </div>
-
-            <!-- Playback Controls -->
-            <div class="controls-row">
-                <button mat-icon-button class="ctrl-btn main-ctrl" (click)="togglePlayback()" [disabled]="isPlaying()">
-                    <mat-icon>{{ isPlaying() ? 'pause' : 'play_arrow' }}</mat-icon>
-                </button>
-                <button mat-icon-button class="ctrl-btn" (click)="stopPlayback()" [disabled]="!isPlaying() && currentPointIndex() === 0">
-                    <mat-icon>stop</mat-icon>
-                </button>
+            <div class="details-body">
+                <div class="detail-row">
+                    <span class="detail-label">Machinery</span>
+                    <span class="detail-value text-emerald font-bold">{{ data.rental?.implementName || 'Super Seeder' }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Status</span>
+                    <span class="status-badge" [ngClass]="data.rental?.status ? data.rental.status.toLowerCase() : ''">{{ data.rental?.status }}</span>
+                </div>
                 
-                <div class="speed-control">
-                    <span class="speed-label">{{ playbackSpeed() }}x</span>
-                    <button mat-icon-button class="mini-btn" (click)="changeSpeed(1)">1x</button>
-                    <button mat-icon-button class="mini-btn" (click)="changeSpeed(5)">5x</button>
-                    <button mat-icon-button class="mini-btn" (click)="changeSpeed(15)">15x</button>
-                    <button mat-icon-button class="mini-btn" (click)="changeSpeed(30)">30x</button>
-                </div>
-            </div>
-
-            <!-- Progress Bar -->
-            <div class="progress-container">
-                <input type="range" class="timeline-slider" 
-                       [min]="0" [max]="journeyData().length - 1" 
-                       [value]="currentPointIndex()" 
-                       (pointerdown)="$event.stopPropagation()"
-                       (input)="onTimelineScrub($event)">
-                <div class="timeline-meta">
-                    <span>{{ journeyData().length > 0 ? (journeyData()[0].timestamp | date:'shortDate') : '' }}</span>
-                    <span>Points: {{ currentPointIndex() }} / {{ journeyData().length - 1 }}</span>
-                    <span>{{ journeyData().length > 0 ? (journeyData()[journeyData().length - 1].timestamp | date:'shortDate') : '' }}</span>
-                </div>
-            </div>
-
-            <div class="hud-divider"></div>
-
-            <!-- Live Telemetry View -->
-            <div class="telemetry-grid" *ngIf="currentTelemetry()">
-                <div class="tel-box">
-                    <mat-icon>schedule</mat-icon>
-                    <div class="tel-data">
-                        <label>TIME</label>
-                        <span>{{ currentTelemetry().timestamp | date:'shortTime' }}</span>
+                <div class="hud-section-divider"></div>
+                
+                <!-- Side-by-Side Service Taker & Provider -->
+                <div class="parties-container-row">
+                    <div class="party-card-mini taker">
+                        <div class="party-icon-circle"><mat-icon>person</mat-icon></div>
+                        <div class="party-info-mini">
+                            <span class="party-role">SERVICE TAKER (FARMER)</span>
+                            <span class="party-name">{{ data.rental?.serviceTaker?.firstName || 'N/A' }}</span>
+                            <span class="party-cnic">{{ formatCnic(data.rental?.serviceTaker?.cnic) }}</span>
+                            <span class="party-phone">{{ formatMobile(data.rental?.serviceTaker?.phone) }}</span>
+                        </div>
+                    </div>
+                    <div class="party-card-mini provider">
+                        <div class="party-icon-circle"><mat-icon>engineering</mat-icon></div>
+                        <div class="party-info-mini">
+                            <span class="party-role">SERVICE PROVIDER</span>
+                            <span class="party-name">{{ data.rental?.serviceProvider?.firstName || 'N/A' }}</span>
+                            <span class="party-cnic">{{ formatCnic(data.rental?.serviceProvider?.cnic) }}</span>
+                            <span class="party-phone">{{ formatMobile(data.rental?.serviceProvider?.phone) }}</span>
+                        </div>
                     </div>
                 </div>
-                <div class="tel-box">
-                    <mat-icon>speed</mat-icon>
-                    <div class="tel-data">
-                        <label>SPEED</label>
-                        <span>{{ currentTelemetry().speed | number:'1.0-0' }} <small>km/h</small></span>
+
+                <div class="hud-section-divider"></div>
+
+                <!-- Area & Hours Grid -->
+                <div class="metrics-comparison-grid">
+                    <div class="metric-card requested">
+                        <div class="card-type-label">Requested</div>
+                        <div class="metric-fields">
+                            <div class="field-item">
+                                <span class="m-val">{{ data.rental?.acres }} Ac.</span>
+                                <span class="m-lbl">Request Acre</span>
+                            </div>
+                            <div class="field-item">
+                                <span class="m-val">{{ data.rental?.numberOfHours }} Hr.</span>
+                                <span class="m-lbl">Request Hours</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="metric-card actual">
+                        <div class="card-type-label">Actual (GPS & Photo)</div>
+                        <div class="metric-fields">
+                            <div class="field-item">
+                                <span class="m-val">{{ estArea() > 0 ? (estArea() | number:'1.1-2') + ' Ac.' : 'N/A' }}</span>
+                                <span class="m-lbl">Actual Acre</span>
+                            </div>
+                            <div class="field-item">
+                                <span class="m-val">{{ getActualHoursFormatted() || 'N/A' }}</span>
+                                <span class="m-lbl">Actual Hours</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                <div class="tel-box">
-                    <mat-icon [class.active]="engineIndicatedOn(currentTelemetry())">
-                        {{ engineIndicatedOn(currentTelemetry()) ? 'key' : 'key_off' }}
-                    </mat-icon>
-                    <div class="tel-data">
-                        <label>ENGINE</label>
-                        <span [class.active-text]="engineIndicatedOn(currentTelemetry())">
-                            {{ engineIndicatedOn(currentTelemetry()) ? 'ON' : 'OFF' }}
-                        </span>
-                    </div>
+
+                <!-- Activity Address -->
+                <div class="address-box-sidebar" *ngIf="resolvedFarmingAddress() || data.rental?.farmingActivityAddress">
+                    <mat-icon>place</mat-icon>
+                    <div class="address-txt">{{ resolvedFarmingAddress() || data.rental?.farmingActivityAddress }}</div>
                 </div>
-            </div>
-            <div class="addr-box" *ngIf="currentTelemetry()?.address">
-                <mat-icon>location_on</mat-icon>
-                <div class="addr-text">{{ currentTelemetry().address }}</div>
-            </div>
             </div>
         </div>
 
-        <!-- Empty State / Loading -->
-        <div class="status-overlay glass" *ngIf="isLoading() || (journeyData().length === 0 && !isLoading()) || errorMsg()">
+        <!-- Subsidy Timeline and Playback -->
+        <div class="timeline-card glass">
+            <div class="section-title">
+                <mat-icon>linear_scale</mat-icon>
+                <span>Subsidy Lifecycle & Service Timeline</span>
+            </div>
+
+            <!-- Main Timeline Flow -->
+            <div class="timeline-flow-container">
+                
+                <!-- Step 1: PENDING -->
+                <div class="timeline-step" [class.completed]="isStepCompleted('PENDING')" [class.active]="isStepActive('PENDING')">
+                    <div class="step-circle"><mat-icon>description</mat-icon></div>
+                    <div class="step-info">
+                        <div class="step-title">Request Sent</div>
+                        <div class="step-time">{{ formatDateTime(data.rental?.createdOn) }}</div>
+                    </div>
+                </div>
+
+                <!-- Step 2: APPROVED -->
+                <div class="timeline-step" [class.completed]="isStepCompleted('APPROVED')" [class.active]="isStepActive('APPROVED')">
+                    <div class="step-circle"><mat-icon>check_circle</mat-icon></div>
+                    <div class="step-info">
+                        <div class="step-title">Approved</div>
+                        <div class="step-time">{{ formatDateTime(data.rental?.updatedOn, 'APPROVED') }}</div>
+                    </div>
+                </div>
+
+                <!-- Step 3: STARTED_FROM_FARMER_SIDE -->
+                <div class="timeline-step" [class.completed]="isStepCompleted('STARTED_FROM_FARMER_SIDE')" [class.active]="isStepActive('STARTED_FROM_FARMER_SIDE')">
+                    <div class="step-circle"><mat-icon>photo_camera</mat-icon></div>
+                    <div class="step-info">
+                        <div class="step-title">Farmer Start Pic</div>
+                        <div class="step-time">{{ formatDateTime(data.rental?.startPictureCreatedDateTime) }}</div>
+                        <div class="step-media-box" *ngIf="data.rental?.startPictureUrl">
+                            <img [src]="data.rental?.startPictureUrl" class="step-thumb" (click)="viewImageFullScreen(data.rental?.startPictureUrl)"/>
+                            <button mat-icon-button class="plot-loc-btn" (click)="plotStartPictureLocation()"><mat-icon>place</mat-icon></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 5: COMPLETED -->
+                <div class="timeline-step" [class.completed]="isStepCompleted('COMPLETED')" [class.active]="isStepActive('COMPLETED')">
+                    <div class="step-circle"><mat-icon>task_alt</mat-icon></div>
+                    <div class="step-info">
+                        <div class="step-title">Completed</div>
+                        <div class="step-time">{{ formatDateTime(data.rental?.endPictureCreatedDateTime) }}</div>
+                        <div class="step-media-box" *ngIf="data.rental?.endPictureUrl">
+                            <img [src]="data.rental?.endPictureUrl" class="step-thumb" (click)="viewImageFullScreen(data.rental?.endPictureUrl)"/>
+                            <button mat-icon-button class="plot-loc-btn red-btn" (click)="plotEndPictureLocation()"><mat-icon>place</mat-icon></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- GPS Live Telemetry Playback Row -->
+            <div class="telemetry-playback-dock" *ngIf="journeyData().length > 0">
+                <div class="playback-controls">
+                    <button mat-icon-button (click)="togglePlayback()" class="play-btn">
+                        <mat-icon>{{ isPlaying() ? 'pause' : 'play_arrow' }}</mat-icon>
+                    </button>
+                    
+                    <!-- Speed multiplier controls -->
+                    <div class="speed-multipliers">
+                        <button class="mult-btn" [class.active]="playbackSpeed() === 1" (click)="changeSpeed(1)">1x</button>
+                        <button class="mult-btn" [class.active]="playbackSpeed() === 2" (click)="changeSpeed(2)">2x</button>
+                        <button class="mult-btn" [class.active]="playbackSpeed() === 5" (click)="changeSpeed(5)">5x</button>
+                        <button class="mult-btn" [class.active]="playbackSpeed() === 10" (click)="changeSpeed(10)">10x</button>
+                    </div>
+
+                    <!-- Current Time display -->
+                    <span class="time-indicator" *ngIf="currentTelemetry()?.timestamp">
+                        {{ currentTelemetry()?.timestamp | date:'h:mm:ss a' }}
+                    </span>
+
+                    <span class="speed-indicator">Speed: {{ currentSpeedKmh() | number:'1.0-0' }} km/h</span>
+                    <span class="dist-indicator">Distance: {{ totalDistanceKm() | number:'1.2-2' }} km</span>
+                    <span class="area-indicator text-emerald font-bold">Area: {{ estArea() | number:'1.2-2' }} Acres</span>
+                </div>
+                <!-- Timeline Scrub Slider -->
+                <div class="scrub-slider-wrapper">
+                    <span class="slider-time start">{{ (journeyData()[0]?.timestamp | date:'h:mm:ss a') || 'Start' }}</span>
+                    <div class="scrub-slider-container">
+                      <input type="range" class="timeline-slider"
+                             [min]="0" [max]="journeyData().length - 1"
+                             [value]="currentPointIndex()"
+                             (input)="onTimelineScrub($event)"/>
+                    </div>
+                    <span class="slider-time end">{{ (journeyData()[journeyData().length - 1]?.timestamp | date:'h:mm:ss a') || 'End' }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Telemetry Graphs Dashboard -->
+        <app-farming-telemetry-charts *ngIf="journeyData().length > 0" [data]="journeyData()"></app-farming-telemetry-charts>
+
+      </div>
+
+      <!-- Right Panel: Full height Leaflet Map -->
+      <div class="map-container-panel">
+        <div id="journey-map" class="map-box" [class.dark-mode]="isDarkMode() && !isSatelliteView()"></div>
+
+        <!-- Status overlay inside map -->
+        <div class="status-overlay glass" *ngIf="isLoading() || errorMsg()">
+            <!-- Close button for error state -->
+            <button mat-icon-button class="close-overlay-btn" *ngIf="errorMsg()" (click)="errorMsg.set(null)" title="Dismiss message">
+                <mat-icon>close</mat-icon>
+            </button>
+
             <div class="loading-state" *ngIf="isLoading()">
                 <mat-spinner diameter="40"></mat-spinner>
                 <p>Retrieving satellite telemetry logs...</p>
             </div>
             
-            <div class="empty-state" *ngIf="journeyData().length === 0 && !isLoading() && !errorMsg()">
-                <mat-icon>satellite_alt</mat-icon>
-                <h4>No Telemetry Found</h4>
-                <p>No journey data exists for the selected time range.</p>
-            </div>
-
-            <div class="error-state" *ngIf="errorMsg()">
-                <mat-icon>warning</mat-icon>
-                <h4>Connection Error</h4>
+            <div class="error-state" *ngIf="errorMsg()" [class.info-state]="!errorMsg()?.includes('Failed')">
+                <mat-icon>{{ errorMsg()?.includes('Failed') ? 'warning' : 'info' }}</mat-icon>
+                <h4>{{ errorMsg()?.includes('Failed') ? 'Connection Error' : 'Telemetry Status' }}</h4>
                 <p>{{ errorMsg() }}</p>
             </div>
         </div>
-
       </div>
+
+    </div>
+
+    <!-- Fullscreen Image Viewer Modal -->
+    <div class="image-viewer-overlay" *ngIf="fullScreenImageUrl()" (click)="fullScreenImageUrl.set(null)">
+        <div class="viewer-content" (click)="$event.stopPropagation()">
+            <img [src]="fullScreenImageUrl()" alt="Full Screen Image"/>
+            <button mat-icon-button class="close-viewer" (click)="fullScreenImageUrl.set(null)"><mat-icon>close</mat-icon></button>
+        </div>
     </div>
   `,
   styles: [`
-    .journey-dialog {
-      width: 100vw; height: 100vh; position: relative; background: #020617; 
-      overflow: hidden; font-family: 'Outfit', 'Inter', sans-serif;
+    .split-journey-container {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      background: #020617;
+      overflow: hidden;
+      font-family: 'Outfit', 'Inter', sans-serif;
+    }
+    
+    .controls-sidebar-panel {
+      width: 45%;
+      height: 100%;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+      background: #090d16;
+      box-sizing: border-box;
+      
+      &::-webkit-scrollbar {
+        width: 6px;
+      }
+      &::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 3px;
+      }
+    }
+    
+    .map-container-panel {
+      width: 55%;
+      height: 100%;
+      position: relative;
     }
 
     .map-box { 
@@ -256,224 +329,257 @@ export interface MapJourneyData {
     }
     .map-box.dark-mode { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
 
-    .hud-container {
-        position: absolute; inset: 0; z-index: 10; pointer-events: none;
-        padding: 24px; display: flex; flex-direction: column; gap: 16px;
-    }
-    .hud-container > * { pointer-events: auto; }
-
     .glass {
-        background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px);
-        border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px;
-        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     }
 
     .hud-header {
-      padding: 12px 24px; display: flex; justify-content: space-between; align-items: center;
-      width: fit-content; margin: 0 auto 0 0; min-width: 350px; z-index: 6; cursor: grab;
-      align-self: flex-start;
+      padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;
+      width: 100%; border-radius: 16px; box-sizing: border-box;
       .h-left {
-        display: flex; gap: 16px; align-items: center;
-        .pulse-icon { color: #3b82f6; font-size: 28px; width: 28px; height: 28px; }
+        display: flex; gap: 14px; align-items: center;
+        .pulse-icon { color: #10b981; font-size: 28px; width: 28px; height: 28px; }
         .h-txt {
-          display: flex; flex-direction: column; gap: 2px; max-width: min(420px, 55vw);
-          .h-title { font-size: 15px; font-weight: 900; color: white; letter-spacing: 1px; margin-bottom: 2px; }
-          .h-sub { font-size: 11px; color: #94a3b8; line-height: 1.35; word-break: break-word; }
-          .h-sub.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
-          .h-sub.farmer-line { font-family: inherit; font-weight: 500; color: #cbd5e1; }
+          display: flex; flex-direction: column; gap: 2px;
+          .h-title { font-size: 14px; font-weight: 900; color: white; letter-spacing: 0.5px; }
+          .h-sub { font-size: 11px; color: #94a3b8; line-height: 1.35; }
+          .h-sub.mono { font-family: 'JetBrains Mono', monospace; }
+          .h-sub.farmer-line { font-weight: 500; color: #cbd5e1; }
         }
       }
       .h-right { display: flex; gap: 8px; }
-      .c-btn { color: #94a3b8; width: 36px; height: 36px; line-height: 36px; mat-icon { font-size: 20px; } &:hover { color: white; background: rgba(255,255,255,0.1); } }
-      .c-btn.layer-active { color: #fff; background: rgba(59, 130, 246, 0.35); mat-icon { color: #93c5fd; } }
     }
 
-    /* Do not use CSS transform for horizontal centering — CDK Drag uses transform and conflicts with boundary math. */
-    .playback-hud {
-        position: absolute; bottom: 16px; left: 0; right: 0;
-        margin-left: auto; margin-right: auto;
-        width: min(720px, calc(100vw - 32px)); max-width: 720px; padding: 0; z-index: 25;
-        display: flex; flex-direction: column; cursor: grab;
-        overflow: hidden;
-        border-radius: 16px;
-        background: rgba(15, 23, 42, 0.78) !important;
-        &.cdk-drag-dragging { opacity: 0.95; box-shadow: 0 16px 50px rgba(0,0,0,0.6); cursor: grabbing; }
+    .section-title {
+      font-size: 12px; font-weight: 850; color: #94a3b8; text-transform: uppercase;
+      letter-spacing: 1px; display: flex; align-items: center; gap: 8px;
+      padding: 12px 16px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      mat-icon { font-size: 16px; width: 16px; height: 16px; color: #10b981; }
+    }
 
-        .hud-drag-handle {
-            display: flex; justify-content: space-between; align-items: center; padding: 5px 12px;
-            cursor: grab; border-bottom: 1px dashed rgba(255,255,255,0.1);
-            background: rgba(0,0,0,0.2); border-radius: 16px 16px 0 0;
-            .drag-icon { color: #64748b; font-size: 18px; width: 18px; height: 18px; }
-            .drag-title { font-size: 11px; font-weight: 800; color: #cbd5e1; letter-spacing: 1px; text-transform: uppercase; flex: 1; margin-left: 8px; }
-            .collapse-btn { width: 32px; height: 32px; mat-icon { font-size: 20px; color: #94a3b8; font-weight: bold; margin-top: -3px; } }
-            &:active { cursor: grabbing; }
+    .service-details-card {
+      display: flex; flex-direction: column; border-radius: 16px;
+      .details-body {
+        padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      }
+      .detail-row {
+        display: flex; justify-content: space-between; align-items: center;
+        .detail-label { font-size: 11px; color: #94a3b8; font-weight: 600; text-transform: uppercase; }
+        .detail-value { font-size: 13px; color: #f8fafc; }
+      }
+      .status-badge {
+        font-size: 9px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+        padding: 2px 8px; border-radius: 6px;
+        &.completed { color: #10b981; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); }
+        &.approved { color: #3b82f6; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.25); }
+        &.started { color: #f59e0b; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.25); }
+        &.pending { color: #94a3b8; background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.25); }
+      }
+      .hud-section-divider { height: 1px; background: rgba(255,255,255,0.06); margin: 2px 0; }
+      
+      .parties-container-row {
+        display: flex; gap: 10px;
+        .party-card-mini {
+          flex: 1; display: flex; gap: 8px; align-items: center;
+          background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255, 255, 255, 0.06);
+          border-radius: 12px; padding: 10px; color: #f8fafc; overflow: hidden;
+          
+          .party-icon-circle {
+            width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.04); color: #94a3b8;
+            mat-icon { font-size: 18px; width: 18px; height: 18px; }
+          }
+          &.provider .party-icon-circle {
+            background: rgba(16, 185, 129, 0.1); color: #34d399;
+          }
+          
+          .party-info-mini {
+            display: flex; flex-direction: column; gap: 1px; min-width: 0;
+            .party-role { font-size: 8px; font-weight: 800; color: #64748b; letter-spacing: 0.3px; text-transform: uppercase; white-space: nowrap; }
+            .party-name { font-size: 12px; font-weight: 800; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .party-cnic { font-size: 10px; color: #94a3b8; font-family: 'JetBrains Mono'; white-space: nowrap; }
+            .party-phone { font-size: 10px; font-weight: 700; color: #10b981; white-space: nowrap; }
+          }
         }
+      }
 
-        .dock-date-section {
-            padding: 8px 12px 10px;
-            border-bottom: 1px solid rgba(255,255,255,0.06);
-        }
-
-        .collapsed-journey-strip {
-            display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-            gap: 6px 4px; padding: 2px 0; row-gap: 8px;
-            font-family: 'JetBrains Mono', ui-monospace, monospace;
-        }
-        .c-range-pill {
-            font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
-            color: #e2e8f0; background: rgba(59, 130, 246, 0.35); border: 1px solid rgba(59, 130, 246, 0.5);
-            padding: 4px 10px; border-radius: 999px; flex-shrink: 0;
-        }
-        .c-sep {
-            width: 4px; height: 4px; border-radius: 50%; background: rgba(148, 163, 184, 0.45); flex-shrink: 0;
-        }
-        .c-stat {
-            display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: nowrap; font-size: 11px; color: #cbd5e1;
-            .c-lbl { font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; }
-            .c-num { font-weight: 800; color: #f8fafc; }
-            .c-unit { font-size: 9px; font-weight: 600; color: #94a3b8; margin-left: 1px; }
-        }
-        .c-stat.c-acres .c-num { color: #6ee7b7; }
-
-        .preset-filters.compact {
-            display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center;
-            button.mat-mdc-button-base {
-                border-radius: 8px; background: rgba(255,255,255,0.06); color: #cbd5e1;
-                font-weight: 700; font-size: 12px; min-height: 30px; padding: 0 10px; line-height: 30px;
-                &.active-filter { background: #3b82f6; color: white; }
-                &:hover:not(.active-filter) { background: rgba(255,255,255,0.12); }
+      .metrics-comparison-grid {
+        display: flex; gap: 10px;
+        .metric-card {
+          flex: 1; background: rgba(0,0,0,0.18); border: 1px solid rgba(255, 255, 255, 0.04);
+          border-radius: 10px; padding: 10px;
+          .card-type-label { font-size: 8px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+          .metric-fields {
+            display: flex; gap: 8px;
+            .field-item {
+              flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+              background: rgba(255,255,255,0.02); padding: 6px; border-radius: 6px;
+              .m-val { font-size: 12px; font-weight: 800; color: white; font-family: 'JetBrains Mono'; }
+              .m-lbl { font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-top: 2px; }
             }
-            .cal-btn {
-                width: 34px; height: 34px; padding: 0; border-radius: 8px;
-                background: rgba(255,255,255,0.06); color: #cbd5e1;
-                &.active-filter { background: #3b82f6; color: white; }
-                mat-icon { font-size: 18px; width: 18px; height: 18px; margin: 0; }
+          }
+        }
+      }
+
+      .address-box-sidebar {
+        display: flex; gap: 8px; align-items: flex-start; padding-top: 10px; border-top: 1px dashed rgba(255,255,255,0.06);
+        mat-icon { font-size: 14px; width: 14px; height: 14px; color: #ef4444; margin-top: 2px; }
+        .address-txt { font-size: 11px; color: #cbd5e1; line-height: 1.4; }
+      }
+    }
+
+    .timeline-card {
+      display: flex; flex-direction: column; border-radius: 16px;
+      .timeline-flow-container {
+        display: flex; flex-direction: column; gap: 18px; padding: 20px 16px;
+        position: relative;
+        &::before {
+          content: ''; position: absolute; top: 20px; bottom: 20px; left: 33px;
+          width: 2px; background: rgba(255, 255, 255, 0.08); z-index: 1;
+        }
+      }
+      .timeline-step {
+        display: flex; gap: 18px; align-items: flex-start; position: relative;
+        .step-circle {
+          width: 36px; height: 36px; border-radius: 50%;
+          background: #1e293b; border: 2px solid #475569;
+          display: flex; align-items: center; justify-content: center;
+          z-index: 2; color: #64748b; transition: all 0.3s ease;
+          mat-icon { font-size: 16px; width: 16px; height: 16px; }
+        }
+        .step-info {
+          display: flex; flex-direction: column; gap: 2px; flex: 1;
+          .step-title { font-size: 12px; font-weight: 800; color: #f1f5f9; }
+          .step-time { font-size: 10px; font-weight: 600; color: #38bdf8; font-family: 'JetBrains Mono'; }
+          .step-desc { font-size: 10px; color: #94a3b8; line-height: 1.3; }
+          .step-desc-address {
+            font-size: 10px; color: #38bdf8; margin-top: 4px; display: flex; align-items: center; gap: 4px;
+            mat-icon { font-size: 12px; width: 12px; height: 12px; color: #ef4444; }
+          }
+          .step-desc-duration {
+            font-size: 10px; font-weight: bold; color: #34d399; margin-top: 4px; display: flex; align-items: center; gap: 4px;
+            mat-icon { font-size: 12px; width: 12px; height: 12px; }
+          }
+          .step-media-box {
+            margin-top: 8px; position: relative; width: 64px; height: 64px;
+            border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            .step-thumb {
+              width: 100%; height: 100%; object-fit: cover; cursor: zoom-in;
+              transition: transform 0.2s;
+              &:hover { transform: scale(1.08); }
             }
-        }
-
-        .custom-date-form {
-            display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
-            margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);
-            ::ng-deep .mat-mdc-form-field { margin-bottom: -1.25em; width: 132px; }
-            ::ng-deep .mdc-text-field--outlined { --mdc-outlined-text-field-container-shape: 8px; }
-            ::ng-deep .mdc-text-field--outlined .mdc-notched-outline { border-color: rgba(255,255,255,0.2) !important; }
-            ::ng-deep .mdc-text-field--outlined:hover .mdc-notched-outline { border-color: rgba(255,255,255,0.4) !important; }
-            ::ng-deep .mat-mdc-form-field-focus-overlay { background-color: rgba(255,255,255,0.05); }
-            ::ng-deep .mat-mdc-input-element { color: white !important; font-size: 12px; }
-            ::ng-deep .mdc-floating-label { color: #94a3b8 !important; font-size: 12px; }
-            ::ng-deep .mat-datepicker-toggle { color: #94a3b8 !important; }
-            .date-separator { color: #64748b; font-size: 12px; font-weight: 700; }
-            .apply-btn { height: 40px; border-radius: 8px; background: #10b981; color: white; font-weight: 700; font-size: 12px; padding: 0 14px; }
-        }
-
-        .hud-body {
-            padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 12px;
-        }
-
-        .summary-stats {
-            display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
-            background: rgba(0,0,0,0.22); border-radius: 10px; padding: 8px; border: 1px solid rgba(255,255,255,0.05);
-            .s-box {
-                display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-                mat-icon { font-size: 16px; width: 16px; height: 16px; margin-bottom: 4px; 
-                    &.c-blue { color: #3b82f6; } &.c-red { color: #ef4444; } &.c-orange { color: #f59e0b; } &.c-green { color: #10b981; }
-                }
-                .s-val { font-size: 11px; font-weight: 800; color: white; font-family: 'JetBrains Mono'; small { font-size: 8px; opacity: 0.7; margin-left:2px;} }
-                .s-lbl { font-size: 8px; font-weight: 700; color: #94a3b8; letter-spacing: 0.4px; margin-top: 2px; }
+            .plot-loc-btn {
+              position: absolute; bottom: 2px; right: 2px;
+              width: 20px; height: 20px; min-width: 20px; line-height: 20px; padding: 0;
+              background: #10b981; color: white; border-radius: 4px;
+              mat-icon { font-size: 12px; width: 12px; height: 12px; margin-top: -8px; }
+              &:hover { background: #059669; }
+              &.red-btn { background: #ef4444; &:hover { background: #dc2626; } }
             }
+          }
         }
-
-        .controls-row {
-            display: flex; justify-content: space-between; align-items: center;
-            
-            .ctrl-btn { color: white; background: rgba(255,255,255,0.1); margin-right: 8px; transition: all 0.2s;
-                &.main-ctrl { background: #3b82f6; width: 44px; height: 44px; line-height: 44px; mat-icon { font-size: 26px; width: 26px; height: 26px; margin-top: 4px; } }
-                &:hover:not([disabled]) { transform: scale(1.05); background: rgba(255,255,255,0.2); }
-                &.main-ctrl:hover:not([disabled]) { background: #2563eb; }
-                &[disabled] { opacity: 0.5; cursor: not-allowed; }
-            }
-
-            .speed-control {
-                display: flex; gap: 4px; align-items: center; background: rgba(0,0,0,0.2); padding: 4px 8px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.05);
-                .speed-label { font-size: 12px; font-weight: 800; color: #10b981; margin-right: 8px; width: 30px; text-align: center; }
-                .mini-btn { width: 32px; height: 32px; font-size: 11px; font-weight: 700; color: #cbd5e1; border-radius: 50%; 
-                    &:hover { background: rgba(255,255,255,0.1); color: white; }
-                }
-            }
+        &.completed {
+          .step-circle {
+            background: #064e3b; border-color: #10b981; color: #34d399;
+            box-shadow: 0 0 8px rgba(16,185,129,0.25);
+          }
         }
+        &.active {
+          .step-circle {
+            background: #1e3a8a; border-color: #3b82f6; color: #60a5fa;
+            animation: pulse-blue 2s infinite;
+          }
+        }
+      }
 
-        .progress-container {
+      .telemetry-playback-dock {
+        padding: 16px; background: rgba(0,0,0,0.18); border-top: 1px solid rgba(255,255,255,0.06);
+        border-radius: 0 0 16px 16px; display: flex; flex-direction: column; gap: 12px;
+        .playback-controls {
+          display: flex; align-items: center; justify-content: space-between; gap: 12px;
+          .play-btn { background: #10b981; color: white; width: 34px; height: 34px; line-height: 34px; &:hover { background: #059669; } }
+          
+          .speed-multipliers {
+            display: flex; gap: 4px; background: rgba(255,255,255,0.05); padding: 2px; border-radius: 6px;
+            .mult-btn {
+              background: transparent; border: none; color: #94a3b8; font-size: 10px; font-weight: 800;
+              padding: 4px 8px; border-radius: 4px; cursor: pointer; transition: all 0.2s;
+              &:hover { color: white; background: rgba(255,255,255,0.08); }
+              &.active { color: white; background: #10b981; }
+            }
+          }
+
+          .time-indicator { color: #cbd5e1; font-family: 'JetBrains Mono'; font-size: 11px; font-weight: 700; }
+          span { font-size: 11px; font-weight: 700; font-family: 'JetBrains Mono'; }
+          .speed-indicator { color: #38bdf8; }
+          .dist-indicator { color: #f59e0b; }
+          .area-indicator { color: #10b981; }
+          .text-emerald { color: #10b981; }
+        }
+        .scrub-slider-wrapper {
+          display: flex; align-items: center; gap: 10px; width: 100%;
+          .slider-time {
+            font-size: 10px; font-weight: 800; font-family: 'JetBrains Mono'; color: #94a3b8; white-space: nowrap;
+          }
+          .scrub-slider-container {
+            flex: 1; display: flex;
             .timeline-slider {
-                -webkit-appearance: none; width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; outline: none; margin-bottom: 8px; cursor: pointer;
-                &::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #3b82f6; cursor: pointer; border: 2px solid white; box-shadow: 0 0 10px rgba(59,130,246,0.5); transition: transform 0.1s; }
-                &::-webkit-slider-thumb:hover { transform: scale(1.2); }
+              -webkit-appearance: none; width: 100%; height: 5px; background: rgba(255,255,255,0.12); border-radius: 3px; outline: none; cursor: pointer;
+              &::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #10b981; cursor: pointer; border: 2px solid white; box-shadow: 0 0 8px rgba(16,185,129,0.4); transition: transform 0.1s; }
+              &::-webkit-slider-thumb:hover { transform: scale(1.15); }
             }
-            .timeline-meta { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; font-family: 'JetBrains Mono'; font-weight: 600; }
+          }
         }
-
-        .hud-divider { height: 1px; background: rgba(255,255,255,0.1); margin: 4px 0; }
-
-        .telemetry-grid {
-            display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
-            .tel-box {
-                display: flex; align-items: center; gap: 8px;
-                mat-icon { font-size: 20px; width: 20px; height: 20px; color: #64748b; &.active { color: #10b981; } }
-                .tel-data {
-                    display: flex; flex-direction: column;
-                    label { font-size: 8px; font-weight: 800; color: #94a3b8; letter-spacing: 0.5px; margin-bottom: 2px; }
-                    span { font-size: 13px; font-weight: 700; color: white; font-family: 'JetBrains Mono'; small { font-size: 9px; opacity: 0.6; } &.active-text { color: #10b981; } }
-                }
-            }
-        }
-
-        .addr-box {
-            display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.1);
-            mat-icon { font-size: 16px; width: 16px; height: 16px; color: #f43f5e; margin-top: 2px; }
-            .addr-text { font-size: 11px; color: #cbd5e1; line-height: 1.4; flex: 1; }
-        }
+      }
     }
 
     .status-overlay {
         position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-        z-index: 12;
-        padding: 40px; text-align: center; min-width: 300px; max-width: 400px;
-        box-sizing: border-box;
-
+        z-index: 12; padding: 30px; text-align: center; border-radius: 16px;
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+        p { color: #94a3b8; font-size: 13px; margin: 0; }
+        h4 { color: white; font-size: 16px; font-weight: 800; margin: 0; }
+        mat-icon { font-size: 40px; width: 40px; height: 40px; color: #ef4444; }
+        .error-state.info-state mat-icon { color: #f59e0b; }
+        .loading-state, .error-state { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
-        p { color: #94a3b8; font-size: 14px; margin: 0; line-height: 1.5; }
-        h4 { color: white; font-size: 18px; font-weight: 800; margin: 0; }
-        mat-icon { font-size: 48px; width: 48px; height: 48px; color: #64748b; margin-bottom: 8px; }
-
-        /* mat-spinner is block-level; flex centers it (text-align alone does not) */
-        .loading-state,
-        .empty-state,
-        .error-state {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 16px;
-            width: 100%;
+        .close-overlay-btn {
+            position: absolute; top: 12px; right: 12px;
+            color: #94a3b8; width: 28px; height: 28px; line-height: 28px;
+            mat-icon { font-size: 18px; width: 18px; height: 18px; color: inherit; }
+            &:hover { color: white; background: rgba(255,255,255,0.08); }
         }
+    }
 
-        .error-state { mat-icon { color: #ef4444; } h4 { color: #ef4444; } }
+    .image-viewer-overlay {
+        position: fixed; inset: 0; z-index: 9999;
+        background: rgba(2, 6, 23, 0.95); backdrop-filter: blur(12px);
+        display: flex; align-items: center; justify-content: center;
+        .viewer-content {
+            position: relative; max-width: 90%; max-height: 90%;
+            img { max-width: 100%; max-height: 85vh; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); }
+            .close-viewer { position: absolute; top: -48px; right: 0; color: white; background: rgba(255,255,255,0.08); &:hover { background: rgba(255,255,255,0.15); } }
+        }
     }
 
     /* Leaflet Overrides */
-    ::ng-deep .leaflet-control-zoom { border: none !important; border-radius: 8px !important; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important; margin-right: 24px !important; margin-top: 72px !important; }
+    ::ng-deep .leaflet-control-zoom { border: none !important; border-radius: 8px !important; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important; margin-right: 24px !important; margin-top: 24px !important; }
     ::ng-deep .leaflet-control-zoom a { background: rgba(15, 23, 42, 0.9) !important; color: #fff !important; border-bottom: 1px solid rgba(255,255,255,0.1) !important; }
-    ::ng-deep .leaflet-control-zoom a:hover { background: #3b82f6 !important; color: #fff !important; }
+    ::ng-deep .leaflet-control-zoom a:hover { background: #10b981 !important; color: #fff !important; }
     
     ::ng-deep .tractor-avatar {
         width: 32px; height: 32px; border-radius: 50%; background: #fff;
         display: flex; align-items: center; justify-content: center;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.5); border: 2px solid #3b82f6;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.5); border: 2px solid #10b981;
         transition: transform 0.2s linear;
         img { width: 24px; height: 24px; }
         &::after {
             content: ''; position: absolute; inset: -12px; border-radius: 50%;
-            background: radial-gradient(circle, rgba(59,130,246,0.3) 0%, transparent 70%);
+            background: radial-gradient(circle, rgba(16,185,129,0.3) 0%, transparent 70%);
             z-index: -1; pointer-events: none;
         }
     }
@@ -481,9 +587,33 @@ export interface MapJourneyData {
     ::ng-deep .start-marker { width: 14px; height: 14px; background: #10b981; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
     ::ng-deep .end-marker { width: 14px; height: 14px; background: #ef4444; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
 
-    .hud-header.cdk-drag-dragging,
-    .playback-hud.cdk-drag-dragging {
-        z-index: 1000;
+    ::ng-deep .custom-div-icon-wrapper {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    /* Camera and Booking Pin Icons for Leaflet Map */
+    ::ng-deep .camera-marker-container {
+        width: 36px; height: 36px; border-radius: 50%; background: #1e293b; border: 2px solid #38bdf8;
+        display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        color: #38bdf8;
+        &.start { border-color: #10b981; color: #10b981; }
+        &.end { border-color: #f43f5e; color: #f43f5e; }
+        span { font-size: 18px; width: 18px; height: 18px; line-height: 18px; display: block; text-align: center; }
+    }
+    ::ng-deep .booking-pin-container {
+        width: 36px; height: 36px; border-radius: 50% 50% 50% 0; background: #a855f7; border: 2px solid white;
+        display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        transform: rotate(-45deg); margin-top: -10px;
+        color: white;
+        span { font-size: 20px; width: 20px; height: 20px; transform: rotate(45deg); line-height: 20px; display: block; text-align: center; }
+    }
+
+    @keyframes pulse-blue {
+        0% { box-shadow: 0 0 0 0 rgba(59,130,246,0.6); }
+        70% { box-shadow: 0 0 0 8px rgba(59,130,246,0); }
+        100% { box-shadow: 0 0 0 0 rgba(59,130,246,0); }
     }
   `]
 })
@@ -492,6 +622,25 @@ export class MapJourneyDialogComponent implements OnInit {
   public data = inject(MAT_DIALOG_DATA) as MapJourneyData;
   private http = inject(HttpClient);
   private datePipe = inject(DatePipe);
+
+  // Start/End picture map markers and modal zoom
+  private startPictureMarker: L.Marker | null = null;
+  private endPictureMarker: L.Marker | null = null;
+  fullScreenImageUrl = signal<string | null>(null);
+  isDetailsCollapsed = signal(false);
+  isTimelineCollapsed = signal(false);
+  
+  resolvedFarmingAddress = signal<string>('Resolving location...');
+  resolvedStartPicAddress = signal<string>('Resolving location...');
+  resolvedEndPicAddress = signal<string>('Resolving location...');
+
+  toggleDetails() {
+    this.isDetailsCollapsed.set(!this.isDetailsCollapsed());
+  }
+
+  toggleTimeline() {
+    this.isTimelineCollapsed.set(!this.isTimelineCollapsed());
+  }
 
   // Map state
   private map!: L.Map;
@@ -503,7 +652,7 @@ export class MapJourneyDialogComponent implements OnInit {
   private satelliteLayer!: L.TileLayer;
   isDarkMode = signal(false);
   /** When true, Esri World Imagery is shown instead of street tiles. */
-  isSatelliteView = signal(false);
+  isSatelliteView = signal(true);
 
   // Data state
   journeyData = signal<any[]>([]);
@@ -535,12 +684,65 @@ export class MapJourneyDialogComponent implements OnInit {
   ngOnInit() {
     setTimeout(() => {
         this.initMap();
-        this.setFilter('week'); // Default load
+        this.autoPlotPictureMarkers();
+        if (this.data.rental) {
+            this.fetchRentalJourneyData(this.data.rental.id);
+        } else if (this.data && this.data.imei) {
+            this.setFilter('week'); // Default load telemetry if tracker device exists
+        }
+
+        // Initialize reverse geocoding
+        if (this.data.rental) {
+            const rental = this.data.rental;
+            const detailsLat = rental.startPictureLatitude || rental.latitude;
+            const detailsLng = rental.startPictureLongitude || rental.longitude;
+            if (detailsLat && detailsLng) {
+                this.reverseGeocode(detailsLat, detailsLng, (addr) => {
+                    this.resolvedFarmingAddress.set(addr);
+                });
+            } else {
+                this.resolvedFarmingAddress.set('N/A');
+            }
+
+            if (rental.startPictureLatitude && rental.startPictureLongitude) {
+                this.reverseGeocode(rental.startPictureLatitude, rental.startPictureLongitude, (addr) => {
+                    this.resolvedStartPicAddress.set(addr);
+                });
+            } else {
+                this.resolvedStartPicAddress.set('');
+            }
+
+            if (rental.endPictureLatitude && rental.endPictureLongitude) {
+                this.reverseGeocode(rental.endPictureLatitude, rental.endPictureLongitude, (addr) => {
+                    this.resolvedEndPicAddress.set(addr);
+                });
+            } else {
+                this.resolvedEndPicAddress.set('');
+            }
+        }
     }, 100);
   }
 
   toggleTheme() { this.isDarkMode.set(!this.isDarkMode()); }
   togglePanel() { this.isPanelCollapsed.set(!this.isPanelCollapsed()); }
+
+  formatCnic(cnic: string | null | undefined): string {
+    if (!cnic) return 'N/A';
+    const clean = cnic.replace(/\D/g, '');
+    if (clean.length === 13) {
+      return `${clean.slice(0, 5)}-${clean.slice(5, 12)}-${clean.slice(12)}`;
+    }
+    return cnic;
+  }
+
+  formatMobile(mobile: string | null | undefined): string {
+    if (!mobile) return 'N/A';
+    const clean = mobile.replace(/\D/g, '');
+    if (clean.length >= 11) {
+      return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+    }
+    return mobile;
+  }
 
   /** Short label for the active time range (collapsed strip). */
   activeRangeLabel(): string {
@@ -644,12 +846,51 @@ export class MapJourneyDialogComponent implements OnInit {
       this.fetchJourneyData(start, end);
   }
 
+  private fetchRentalJourneyData(rentalId: number) {
+      this.isLoading.set(true);
+      this.errorMsg.set(null);
+      this.stopPlayback();
+      this.journeyData.set([]);
+      this.clearMapLayers();
+
+      this.http.get<any[]>(`${environment.apiUrl}/api/public/journey-rental/${rentalId}`)
+          .subscribe({
+              next: (raw) => {
+                  this.isLoading.set(false);
+                  
+                  // Filter out junk data and impossible jumps
+                  const data = this.filterJunkCoordinates(raw);
+
+                  if (data && data.length > 0) {
+                      this.journeyData.set(data);
+                      this.calculateJourneyStats(data);
+                      this.drawJourney();
+                      this.currentPointIndex.set(0);
+                      this.updateTelemetry(0);
+                  } else {
+                      this.errorMsg.set('No valid telemetry found for this rental activity.');
+                  }
+              },
+              error: (err) => {
+                  this.isLoading.set(false);
+                  this.errorMsg.set('Failed to fetch rental telemetry data.');
+                  console.error(err);
+              }
+          });
+  }
+
   private fetchJourneyData(start: Date, end: Date) {
       this.isLoading.set(true);
       this.errorMsg.set(null);
       this.stopPlayback();
       this.journeyData.set([]);
       this.clearMapLayers();
+
+      if (!this.data || !this.data.imei || this.data.imei.trim() === '') {
+          this.isLoading.set(false);
+          this.errorMsg.set('No GPS tracker device is attached to this machinery.');
+          return;
+      }
 
       const startStr = start.toISOString();
       const endStr = end.toISOString();
@@ -767,15 +1008,19 @@ export class MapJourneyDialogComponent implements OnInit {
 
       L.control.zoom({ position: 'topright' }).addTo(this.map);
 
-      this.streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-          maxZoom: 19,
-          subdomains: 'abcd'
+      this.streetLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+          maxZoom: 20,
+          subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+          attribution: '&copy; Google Maps'
       });
-      this.satelliteLayer = L.tileLayer(
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-          { maxZoom: 19 }
-      );
-      this.streetLayer.addTo(this.map);
+      
+      this.satelliteLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { 
+          maxZoom: 20,
+          subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+          attribution: '&copy; Google Maps'
+      });
+      
+      this.satelliteLayer.addTo(this.map);
   }
 
   private clearMapLayers() {
@@ -889,11 +1134,8 @@ export class MapJourneyDialogComponent implements OnInit {
           this.tractorMarker.setLatLng(latlng);
           (this.tractorMarker as any).setRotationAngle(currentHeading);
           
-          // Pan camera only if moving near the edge of the screen (10% padding boundary)
-          // This creates a highly cinematic, smooth chasing camera effect without hitching
-          if (!this.map.getBounds().pad(-0.1).contains(latlng)) {
-              this.map.panTo(latlng, { animate: true, duration: 0.5 });
-          }
+          // Keep the tractor perfectly centered in the viewport at all times
+          this.map.setView(latlng, this.map.getZoom(), { animate: false });
       }
       
       this.updateTelemetry(currentIdx);
@@ -971,16 +1213,196 @@ export class MapJourneyDialogComponent implements OnInit {
               (this.tractorMarker as any).setRotationAngle(point.calculatedHeading);
           }
 
-          // Pan camera only if moving near the edge of the screen (10% padding boundary)
-          if (!this.map.getBounds().pad(-0.1).contains(latlng)) {
-              this.map.panTo(latlng, { animate: true, duration: 0.5 });
-          }
+          // Keep the tractor perfectly centered in the viewport at all times
+          this.map.setView(latlng, this.map.getZoom(), { animate: false });
       }
   }
 
   private updateTelemetry(index: number) {
       const data = this.journeyData()[index];
       if (data) this.currentTelemetry.set(data);
+  }
+
+  autoPlotPictureMarkers() {
+    if (!this.map || !this.data.rental) return;
+
+    const rental = this.data.rental;
+    let boundsPoints: L.LatLng[] = [];
+
+    // Add start picture marker if exists
+    if (rental.startPictureLatitude && rental.startPictureLongitude) {
+      const lat = rental.startPictureLatitude;
+      const lng = rental.startPictureLongitude;
+      boundsPoints.push(L.latLng(lat, lng));
+
+      const cameraIcon = L.divIcon({
+        html: `<div class="camera-marker-container start"><span class="material-icons">photo_camera</span></div>`,
+        className: 'custom-div-icon-wrapper',
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
+      });
+
+      this.startPictureMarker = L.marker([lat, lng], { icon: cameraIcon })
+        .addTo(this.map)
+        .bindPopup(`<b>Start Location Picture</b><br>Address: Resolving address...<br>Lat: ${lat}<br>Lng: ${lng}<br><img src="${rental.startPictureUrl}" style="width: 150px; border-radius: 4px; margin-top: 5px;"/>`);
+
+      this.reverseGeocode(lat, lng, (addr) => {
+        this.resolvedStartPicAddress.set(addr);
+        this.startPictureMarker?.setPopupContent(`<b>Start Location Picture</b><br>Address: ${addr}<br>Lat: ${lat}<br>Lng: ${lng}<br><img src="${rental.startPictureUrl}" style="width: 150px; border-radius: 4px; margin-top: 5px;"/>`);
+      });
+    }
+
+    // Add end picture marker if exists
+    if (rental.endPictureLatitude && rental.endPictureLongitude) {
+      const lat = rental.endPictureLatitude;
+      const lng = rental.endPictureLongitude;
+      boundsPoints.push(L.latLng(lat, lng));
+
+      const cameraIcon = L.divIcon({
+        html: `<div class="camera-marker-container end"><span class="material-icons">photo_camera</span></div>`,
+        className: 'custom-div-icon-wrapper',
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
+      });
+
+      this.endPictureMarker = L.marker([lat, lng], { icon: cameraIcon })
+        .addTo(this.map)
+        .bindPopup(`<b>End Location Picture</b><br>Address: Resolving address...<br>Lat: ${lat}<br>Lng: ${lng}<br><img src="${rental.endPictureUrl}" style="width: 150px; border-radius: 4px; margin-top: 5px;"/>`);
+
+      this.reverseGeocode(lat, lng, (addr) => {
+        this.resolvedEndPicAddress.set(addr);
+        this.endPictureMarker?.setPopupContent(`<b>End Location Picture</b><br>Address: ${addr}<br>Lat: ${lat}<br>Lng: ${lng}<br><img src="${rental.endPictureUrl}" style="width: 150px; border-radius: 4px; margin-top: 5px;"/>`);
+      });
+    }
+
+    // Also the rental's farming activity booking coordinate itself
+    if (rental.latitude && rental.longitude) {
+      const lat = rental.latitude;
+      const lng = rental.longitude;
+      boundsPoints.push(L.latLng(lat, lng));
+
+      const pinIcon = L.divIcon({
+        html: `<div class="booking-pin-container"><span class="material-icons">place</span></div>`,
+        className: 'custom-div-icon-wrapper',
+        iconSize: [36, 36],
+        iconAnchor: [18, 36]
+      });
+
+      const marker = L.marker([lat, lng], { icon: pinIcon })
+        .addTo(this.map)
+        .bindPopup(`<b>Farming Activity Location</b><br>Address: Resolving address...<br>Lat: ${lat}<br>Lng: ${lng}`)
+        .openPopup();
+
+      this.reverseGeocode(lat, lng, (addr) => {
+        this.resolvedFarmingAddress.set(addr);
+        marker.setPopupContent(`<b>Farming Activity Location</b><br>Address: ${addr}<br>Lat: ${lat}<br>Lng: ${lng}`);
+      });
+    }
+
+    if (rental.startPictureLatitude && rental.startPictureLongitude) {
+      this.map.setView([rental.startPictureLatitude, rental.startPictureLongitude], 16);
+      if (this.startPictureMarker) {
+        setTimeout(() => this.startPictureMarker?.openPopup(), 300);
+      }
+    } else if (boundsPoints.length > 0) {
+      const group = L.featureGroup(boundsPoints.map(p => L.marker(p)));
+      this.map.fitBounds(group.getBounds().pad(0.2));
+    }
+  }
+
+  plotStartPictureLocation() {
+    if (!this.map || !this.data.rental?.startPictureLatitude || !this.data.rental?.startPictureLongitude) return;
+    const lat = this.data.rental.startPictureLatitude;
+    const lng = this.data.rental.startPictureLongitude;
+    if (this.startPictureMarker) {
+      this.startPictureMarker.openPopup();
+    }
+    this.map.flyTo([lat, lng], 16, { animate: true, duration: 1.5 });
+  }
+
+  plotEndPictureLocation() {
+    if (!this.map || !this.data.rental?.endPictureLatitude || !this.data.rental?.endPictureLongitude) return;
+    const lat = this.data.rental.endPictureLatitude;
+    const lng = this.data.rental.endPictureLongitude;
+    if (this.endPictureMarker) {
+      this.endPictureMarker.openPopup();
+    }
+    this.map.flyTo([lat, lng], 16, { animate: true, duration: 1.5 });
+  }
+
+  viewImageFullScreen(url: string) {
+    this.fullScreenImageUrl.set(url);
+  }
+
+  isStepCompleted(step: string): boolean {
+    if (!this.data.rental || !this.data.rental.status) return false;
+    const current = this.data.rental.status;
+    const sequence = ['PENDING', 'APPROVED', 'STARTED_FROM_FARMER_SIDE', 'STARTED_FROM_SERVICE_PROVIDER_SIDE', 'COMPLETED'];
+    const targetIdx = sequence.indexOf(step);
+    const currentIdx = sequence.indexOf(current);
+    if (targetIdx === -1 || currentIdx === -1) return false;
+    return currentIdx >= targetIdx;
+  }
+
+  isStepActive(step: string): boolean {
+    if (!this.data.rental || !this.data.rental.status) return false;
+    return this.data.rental.status === step;
+  }
+
+  formatDateTime(dateStr: any, state?: string): string {
+    if (!dateStr) {
+      if (state === 'APPROVED' && this.isStepCompleted('APPROVED')) {
+        return this.formatDateTime(this.data.rental?.updatedOn);
+      }
+      if (state === 'STARTED_FROM_SERVICE_PROVIDER_SIDE' && this.isStepCompleted('STARTED_FROM_SERVICE_PROVIDER_SIDE')) {
+        return this.formatDateTime(this.data.rental?.startPictureCreatedDateTime);
+      }
+      return 'Pending';
+    }
+    try {
+      const d = new Date(dateStr);
+      return this.datePipe.transform(d, 'MMM d, y, h:mm a') || 'Pending';
+    } catch (e) {
+      return 'Pending';
+    }
+  }
+
+  reverseGeocode(lat: number, lng: number, callback: (address: string) => void) {
+    if (!lat || !lng) {
+      callback('Unknown Location');
+      return;
+    }
+    // Using Nominatim OSM Reverse Geocoder matching machine-live-reporting implementation
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`)
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.display_name) {
+          callback(data.display_name);
+        } else {
+          callback(`Lat: ${lat}, Lng: ${lng}`);
+        }
+      })
+      .catch(() => {
+        callback(`Lat: ${lat}, Lng: ${lng}`);
+      });
+  }
+
+  actualHours(): number | null {
+    const start = this.data.rental?.startPictureCreatedDateTime;
+    const end = this.data.rental?.endPictureCreatedDateTime;
+    if (!start || !end) return null;
+    const diffMs = new Date(end).getTime() - new Date(start).getTime();
+    return diffMs / (1000 * 60 * 60); // ms to hours
+  }
+
+  getActualHoursFormatted(): string {
+    const hrs = this.actualHours();
+    if (hrs == null) return '';
+    if (hrs < 1) {
+      const mins = Math.round(hrs * 60);
+      return `${mins} mins`;
+    }
+    return `${hrs.toFixed(1)} Hr.`;
   }
 
   close() {

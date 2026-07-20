@@ -1,4 +1,39 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { environment } from '@env/environment';
+import { Injectable, inject, signal, computed } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+
+export interface User {
+    id: number;
+    username: string;
+    firstName: string;
+    lastName: string;
+    phone: string;
+    cnic: string;
+    address: string;
+}
+
+export interface FleetRental {
+    id: number;
+    latitude: number;
+    longitude: number;
+    status: string;
+    farmingActivityAddress: string;
+    fleetId: number;
+    acres: number;
+    date: string;
+    numberOfHours: number;
+    serviceProvider: User;
+    serviceTaker: User;
+    implementName?: string;
+    pictureUrl?: string;
+    trackerImei?: string;
+    trackerId?: string;
+    createdBy: string;
+    createdOn: string;
+    updatedBy: string;
+    updatedOn: string;
+}
 
 export interface Rental {
     id: number;
@@ -16,6 +51,9 @@ export interface Rental {
     providedIn: 'root'
 })
 export class RentalService {
+    private http = inject(HttpClient);
+    private apiUrl = `${environment.apiUrl}/api/fleet-rentals`;
+
     private mockRentals: Rental[] = [
         {
             id: 101,
@@ -54,12 +92,22 @@ export class RentalService {
 
     rentals = signal<Rental[]>(this.mockRentals);
 
-    constructor() { }
-
     getRentalsByStatus(status: string) {
         return computed(() => {
             if (status === 'All') return this.rentals();
             return this.rentals().filter(r => r.status === status);
         });
+    }
+
+    getAllRentals(page: number, size: number, search?: string, status?: string, fleetId?: number): Observable<any> {
+        let params: any = { page: page.toString(), size: size.toString() };
+        if (search) params.search = search;
+        if (status) params.status = status;
+        if (fleetId) params.fleetId = fleetId.toString();
+        return this.http.get<any>(this.apiUrl, { params });
+    }
+
+    getRentalById(id: number): Observable<FleetRental> {
+        return this.http.get<FleetRental>(`${this.apiUrl}/${id}`);
     }
 }

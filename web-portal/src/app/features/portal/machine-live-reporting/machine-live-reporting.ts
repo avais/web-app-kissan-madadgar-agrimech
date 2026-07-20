@@ -295,7 +295,8 @@ import { MapJourneyDialogComponent } from '../../imei-verification/map-journey/m
               <span class="tile-index-badge" [attr.aria-label]="'Result ' + tileOrdinal(i)">{{ tileOrdinal(i) }}</span>
               <mat-icon>sensors</mat-icon>
               <div class="hero-text">
-                <h3>{{item.imei}}</h3>
+                <h3>{{item.trackerId || 'No Tracker ID'}}</h3>
+                <span class="device-sim" style="font-weight: 700; color: #475569;">IMEI: {{item.imei}}</span>
                 <span class="device-sim">SIM: {{item.deviceMobileNumber || 'N/A'}}</span>
                 <span class="hours-badge" [class.recent]="item.totalHoursFromNow < 24" [class.old]="item.totalHoursFromNow >= 24">
                   {{formatTimeAgo(item)}}

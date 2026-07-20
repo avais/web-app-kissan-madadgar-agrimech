@@ -11,5 +11,7 @@ export interface Project {
     implementName?: string;
     implementIds?: number[];
     projectTypeId?: number;
+    shortName?: string;
+    logo?: string;
 }
 

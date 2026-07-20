@@ -20,9 +20,10 @@ export class ReportVerificationService {
   }
 
   verifyDic(applicationNumber: string, cnic?: string): Observable<ReportVerificationDto> {
-    const url = cnic 
-      ? `${this.apiUrl}/verify-dic/${applicationNumber}?cnic=${cnic}`
-      : `${this.apiUrl}/verify-dic/${applicationNumber}`;
+    let url = `${this.apiUrl}/verify-dic/id?applicationNumber=${encodeURIComponent(applicationNumber)}`;
+    if (cnic) {
+      url += `&cnic=${encodeURIComponent(cnic)}`;
+    }
     return this.http.get<ReportVerificationDto>(url);
   }
 }

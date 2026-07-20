@@ -6,6 +6,7 @@ import { PaginatedResponse } from '../models/pagination.model';
 
 export interface MachineLiveReportDto {
     imei: string;
+    trackerId?: string;
     batchNumber?: number;
     deviceMobileNumber: string;
     lastRecordTimeStamp: string;
