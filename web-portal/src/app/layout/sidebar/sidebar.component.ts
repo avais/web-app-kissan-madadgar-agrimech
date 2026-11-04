@@ -257,7 +257,7 @@ export class SidebarComponent implements OnInit {
         // Step 2: Sort and display all root parents with their children
         const sortedRoots = rootParents.sort((a, b) => (a.placement || 0) - (b.placement || 0));
         
-        sortedRoots.forEach(parent => {
+         sortedRoots.forEach(parent => {
           if (parent.subFeatures && parent.subFeatures.some((sf: any) => sf.name.includes('Machines') || sf.route.includes('machines/registration'))) {
              if (!parent.subFeatures.some((sf: any) => sf.route === '/portal/machines/farming')) {
                 parent.subFeatures.push({
@@ -268,6 +268,28 @@ export class SidebarComponent implements OnInit {
                    showInSideNav: true,
                    active: true,
                    placement: 99
+                });
+             }
+             if (!parent.subFeatures.some((sf: any) => sf.route === '/portal/machines/rental-dashboard')) {
+                parent.subFeatures.push({
+                   id: 9998,
+                   name: 'Rental Dashboard',
+                   icon: 'fiber_manual_record',
+                   route: '/portal/machines/rental-dashboard',
+                   showInSideNav: true,
+                   active: true,
+                   placement: 100
+                });
+             }
+             if (!parent.subFeatures.some((sf: any) => sf.route === '/portal/machines/field-journey')) {
+                parent.subFeatures.push({
+                   id: 9997,
+                   name: 'Field Journey',
+                   icon: 'radar',
+                   route: '/portal/machines/field-journey',
+                   showInSideNav: true,
+                   active: true,
+                   placement: 101
                 });
              }
           }

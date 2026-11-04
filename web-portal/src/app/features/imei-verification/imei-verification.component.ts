@@ -11,8 +11,6 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDividerModule } from '@angular/material/divider';
 import { HttpClient } from '@angular/common/http';
 import { RouterModule, ActivatedRoute } from '@angular/router';
-import { MatDialog } from '@angular/material/dialog';
-import { MapJourneyDialogComponent } from './map-journey/map-journey-dialog.component';
 import { BidiModule } from '@angular/cdk/bidi';
 
 @Component({
@@ -55,9 +53,9 @@ import { BidiModule } from '@angular/cdk/bidi';
             <mat-icon>battery_charging_full</mat-icon>
             <span>{{ chargingInstructions }}</span>
           </div>
-          <button mat-flat-button color="accent" class="journey-btn" (click)="openJourneyDialog()" *ngIf="resultData()?.hasTrackingData">
-            <mat-icon>route</mat-icon>
-            View Journey
+          <button mat-flat-button color="accent" class="map-btn" (click)="openOnMap()" *ngIf="resultData()?.latitude && resultData()?.longitude">
+            <mat-icon>map</mat-icon>
+            View on the Map
           </button>
           <button mat-flat-button color="primary" (click)="printReport()">
             <mat-icon>print</mat-icon>
@@ -292,7 +290,7 @@ import { BidiModule } from '@angular/cdk/bidi';
     .action-toolbar { 
         display: flex; justify-content: flex-end; margin-bottom: 16px; gap: 12px; align-items: center;
         button { border-radius: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px;} 
-        .journey-btn { background: #3b82f6; color: white; }
+        .map-btn { background: #3b82f6; color: white; }
         .charging-alert-web {
           margin-right: auto;
           background: #fff7ed;
@@ -634,7 +632,6 @@ export class ImeiVerificationComponent implements OnInit {
   private fb = inject(FormBuilder);
   private http = inject(HttpClient);
   private route = inject(ActivatedRoute);
-  private dialog = inject(MatDialog);
 
   isLoading = signal(false);
   resultData = signal<any>(null);
@@ -707,18 +704,12 @@ export class ImeiVerificationComponent implements OnInit {
       .catch(() => this.currentAddress.set('Location Found'));
   }
 
-  openJourneyDialog() {
-    const currentImei = this.resultData()?.imei || this.verifyForm.get('imei')?.value;
-    if (!currentImei) return;
-
-    this.dialog.open(MapJourneyDialogComponent, {
-      data: { imei: currentImei },
-      width: '100vw',
-      maxWidth: '100vw',
-      height: '100vh',
-      panelClass: 'fullscreen-dialog',
-      disableClose: true // Must use HUD close button
-    });
+  openOnMap() {
+    const lat = this.resultData()?.latitude;
+    const lng = this.resultData()?.longitude;
+    if (lat && lng) {
+      window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
+    }
   }
 
   printReport() {

@@ -79,7 +79,7 @@ import { ProjectTypeService, ProjectType } from '../../../../core/services/proje
 
             <mat-form-field appearance="outline">
               <mat-label>Last Name</mat-label>
-              <input matInput formControlName="lastName" placeholder="e.g. Doe" required>
+              <input matInput formControlName="lastName" placeholder="e.g. Doe" [required]="!isEdit">
             </mat-form-field>
 
             <mat-form-field appearance="outline">
@@ -97,14 +97,14 @@ import { ProjectTypeService, ProjectType } from '../../../../core/services/proje
           <div class="form-grid">
             <mat-form-field appearance="outline">
               <mat-label>Region</mat-label>
-              <mat-select formControlName="regionId" (selectionChange)="onRegionChange($event.value)" required>
+              <mat-select formControlName="regionId" (selectionChange)="onRegionChange($event.value)" [required]="!isEdit">
                 <mat-option *ngFor="let reg of regions()" [value]="reg.id">{{reg.name}}</mat-option>
               </mat-select>
             </mat-form-field>
 
             <mat-form-field appearance="outline">
               <mat-label>Division</mat-label>
-              <mat-select formControlName="divisionId" [disabled]="!userForm.get('regionId')?.value" (selectionChange)="onDivisionChange($event.value)" required>
+              <mat-select formControlName="divisionId" [disabled]="!userForm.get('regionId')?.value" (selectionChange)="onDivisionChange($event.value)" [required]="!isEdit">
                 <mat-option *ngFor="let div of (divisions() || [])" [value]="div.id">{{div.name}}</mat-option>
               </mat-select>
               <div matSuffix *ngIf="isDivisionLoading()" style="padding-right: 8px;">
@@ -114,7 +114,7 @@ import { ProjectTypeService, ProjectType } from '../../../../core/services/proje
 
             <mat-form-field appearance="outline">
               <mat-label>District</mat-label>
-              <mat-select formControlName="districtId" [disabled]="!userForm.get('divisionId')?.value" (selectionChange)="onDistrictChange($event.value)" required>
+              <mat-select formControlName="districtId" [disabled]="!userForm.get('divisionId')?.value" (selectionChange)="onDistrictChange($event.value)" [required]="!isEdit">
                 <mat-option *ngFor="let dist of (districts() || [])" [value]="dist.id">{{dist.name}}</mat-option>
               </mat-select>
               <div matSuffix *ngIf="isDistrictLoading()" style="padding-right: 8px;">
@@ -124,7 +124,7 @@ import { ProjectTypeService, ProjectType } from '../../../../core/services/proje
 
             <mat-form-field appearance="outline">
               <mat-label>Tehsil</mat-label>
-              <mat-select formControlName="markazId" [disabled]="!userForm.get('districtId')?.value" required>
+              <mat-select formControlName="markazId" [disabled]="!userForm.get('districtId')?.value" [required]="!isEdit">
                 <mat-option *ngFor="let m of (tehsils() || [])" [value]="m.id">{{m.name}}</mat-option>
               </mat-select>
               <div matSuffix *ngIf="isTehsilLoading()" style="padding-right: 8px;">
@@ -137,7 +137,7 @@ import { ProjectTypeService, ProjectType } from '../../../../core/services/proje
           <div class="form-grid">
             <mat-form-field appearance="outline">
               <mat-label>Assigned Role</mat-label>
-              <mat-select formControlName="roleIds" (selectionChange)="onRoleChange($event.value)" required>
+              <mat-select formControlName="roleIds" multiple (selectionChange)="onRoleChange($event.value)" [required]="!isEdit">
                 <mat-option *ngFor="let role of roles()" [value]="role.id">{{role.name}}</mat-option>
               </mat-select>
             </mat-form-field>
@@ -152,7 +152,7 @@ import { ProjectTypeService, ProjectType } from '../../../../core/services/proje
 
             <mat-form-field appearance="outline">
               <mat-label>Assigned Project Types</mat-label>
-              <mat-select formControlName="projectTypeIds" multiple required>
+              <mat-select formControlName="projectTypeIds" multiple [required]="!isEdit">
                 <mat-option *ngFor="let pt of projectTypes()" [value]="pt.id">{{pt.name}}</mat-option>
               </mat-select>
             </mat-form-field>
@@ -288,8 +288,9 @@ export class RegisterUserComponent implements OnInit {
 
   constructor() {
     this.userForm = this.fb.group({
-      username: ['', [Validators.required, Validators.email]],
-      roleIds: [null, Validators.required],
+      // Farmer / service-provider usernames are a phone or CNIC, not an email.
+      username: ['', Validators.required],
+      roleIds: [[], Validators.required],
       userType: ['USER'],
       firmId: [null],
       firstName: ['', Validators.required],
@@ -314,11 +315,13 @@ export class RegisterUserComponent implements OnInit {
       if (id) {
         this.isEdit = true;
         this.userId = +id;
+        this.setStaffFieldsRequired(false);
         this.loadUser(this.userId);
       } else {
         this.isEdit = false;
         this.userId = undefined;
-        this.userForm.reset({ active: true, userType: 'USER' });
+        this.setStaffFieldsRequired(true);
+        this.userForm.reset({ active: true, userType: 'USER', roleIds: [], projectTypeIds: [] });
       }
     });
   }
@@ -330,9 +333,23 @@ export class RegisterUserComponent implements OnInit {
     this.districtService.getDistricts().subscribe(data => this.allDistricts.set(data));
   }
 
-  onRoleChange(roleId: number) {
-    const role = this.roles().find(r => r.id === roleId);
-    const isDistrict = role ? role.name.toLowerCase().includes('district') : false;
+  /**
+   * New staff accounts need the full location / project / role set. Existing accounts are edited
+   * as they are: farmers and service providers have no location, project type or last name, and
+   * the form used to stay invalid (Update button disabled) for every one of them.
+   */
+  private setStaffFieldsRequired(required: boolean) {
+    for (const name of ['lastName', 'regionId', 'divisionId', 'districtId', 'markazId', 'projectTypeIds', 'roleIds']) {
+      const c = this.userForm.get(name);
+      if (!c) continue;
+      c.setValidators(required ? Validators.required : null);
+      c.updateValueAndValidity({ emitEvent: false });
+    }
+  }
+
+  onRoleChange(roleIds: number[] | number) {
+    const ids = Array.isArray(roleIds) ? roleIds : [roleIds];
+    const isDistrict = this.roles().some(r => r.id != null && ids.includes(r.id) && r.name.toLowerCase().includes('district'));
     this.isDistrictRole.set(isDistrict);
     if (!isDistrict) {
       this.userForm.patchValue({ assignedDistrictIds: [] });
@@ -398,16 +415,13 @@ export class RegisterUserComponent implements OnInit {
         if (user.districtId) this.userForm.get('markazId')?.enable();
 
         // Detect district role for multi-district panel
-        const selectedRoleId = user.roleIds?.[0];
-        if (selectedRoleId) {
-          const role = this.roles().find(r => r.id === selectedRoleId);
-          this.isDistrictRole.set(role ? role.name.toLowerCase().includes('district') : false);
-        }
+        const userRoleIds: number[] = user.roleIds || [];
+        this.isDistrictRole.set(this.roles().some(r => r.id != null && userRoleIds.includes(r.id) && r.name.toLowerCase().includes('district')));
 
         // Patch form data
         this.userForm.patchValue({
           username: user.username,
-          roleIds: user.roleIds?.[0],
+          roleIds: user.roleIds || [],  // all roles: a Farmer + Service_Provider keeps both
           userType: user.userType,
           firmId: user.firmId,
           firstName: user.firstName,
@@ -419,7 +433,7 @@ export class RegisterUserComponent implements OnInit {
           divisionId: user.divisionId,
           districtId: user.districtId,
           markazId: user.markazId,
-          projectTypeIds: user.projectTypeIds,
+          projectTypeIds: user.projectTypeIds || [],
           assignedDistrictIds: user.assignedDistrictIds || []
         });
       },

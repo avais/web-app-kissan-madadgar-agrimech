@@ -97,9 +97,22 @@ import { environment } from '../../../../environments/environment';
       </div>
 
       <div class="loading-overlay" *ngIf="isExporting()" role="alertdialog" aria-busy="true" aria-label="Export in progress">
-        <mat-spinner diameter="50" color="primary"></mat-spinner>
-        <div class="l-text">Preparing Excel export…</div>
-        <div class="l-sub">Fetching all rows for your current filters. Please wait.</div>
+        <div class="export-progress-card">
+          <div class="export-progress-header">
+            <mat-icon class="excel-icon">file_download</mat-icon>
+            <div class="export-title">Exporting Applications to Excel</div>
+          </div>
+          
+          <div class="export-percent-badge">{{ exportProgressPercent() }}% Completed</div>
+
+          <div class="export-progress-bar-wrap">
+            <mat-progress-bar mode="determinate" [value]="exportProgressPercent()"></mat-progress-bar>
+          </div>
+
+          <div class="export-status-text">
+            Fetched {{ exportFetchedCount() }} of {{ exportTotalCount() }} rows (Page Size: 50)
+          </div>
+        </div>
       </div>
 
       <div class="dashboard-header">
@@ -315,28 +328,51 @@ import { environment } from '../../../../environments/environment';
               <div class="super-loader-bar" *ngIf="isStatsLoading()"></div>
             </div>
           </div>
-          <div class="super-kpi-card">
+          <div class="super-kpi-card" [class.loading]="isStatsLoading()">
             <mat-icon class="kpi-watermark">landscape</mat-icon>
             <div class="kpi-icon area"><mat-icon>landscape</mat-icon></div>
             <div class="kpi-meta">
               <label>Total Farming Area Cultivated</label>
-              <div class="kpi-value kpi-placeholder">Coming soon</div>
+              <ng-container *ngIf="!isStatsLoading()">
+                <div class="kpi-value" *ngIf="stats().farmingAreaAcres != null && !stats().fieldWorkCalculating">{{displayedStats().farmingAreaAcres | number}} ac</div>
+                <div class="kpi-value kpi-placeholder" *ngIf="stats().farmingAreaAcres != null && stats().fieldWorkCalculating">Calculating&hellip;</div>
+                <div class="kpi-value kpi-placeholder" *ngIf="stats().farmingAreaAcres == null">Not available</div>
+              </ng-container>
+              <div class="super-loader" *ngIf="isStatsLoading()">
+                <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              </div>
+              <div class="super-loader-bar" *ngIf="isStatsLoading()"></div>
             </div>
           </div>
-          <div class="super-kpi-card">
+          <div class="super-kpi-card" [class.loading]="isStatsLoading()">
             <mat-icon class="kpi-watermark">schedule</mat-icon>
             <div class="kpi-icon hours"><mat-icon>schedule</mat-icon></div>
             <div class="kpi-meta">
-              <label>Farmer Machines Tracking Hours</label>
-              <div class="kpi-value kpi-placeholder">Coming soon</div>
+              <label>Total Tracked Working Hours</label>
+              <ng-container *ngIf="!isStatsLoading()">
+                <div class="kpi-value" *ngIf="stats().trackingHours != null && !stats().fieldWorkCalculating">{{displayedStats().trackingHours | number}} h</div>
+                <div class="kpi-value kpi-placeholder" *ngIf="stats().trackingHours != null && stats().fieldWorkCalculating">Calculating&hellip;</div>
+                <div class="kpi-value kpi-placeholder" *ngIf="stats().trackingHours == null">Not available</div>
+              </ng-container>
+              <div class="super-loader" *ngIf="isStatsLoading()">
+                <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              </div>
+              <div class="super-loader-bar" *ngIf="isStatsLoading()"></div>
             </div>
           </div>
-          <div class="super-kpi-card">
-            <mat-icon class="kpi-watermark">payments</mat-icon>
-            <div class="kpi-icon subsidy"><mat-icon>payments</mat-icon></div>
+          <div class="super-kpi-card" [class.loading]="isStatsLoading()">
+            <mat-icon class="kpi-watermark">event_available</mat-icon>
+            <div class="kpi-icon subsidy"><mat-icon>event_available</mat-icon></div>
             <div class="kpi-meta">
-              <label>Subsidy Paid</label>
-              <div class="kpi-value kpi-placeholder">Coming soon</div>
+              <label>Expected Acres via Bookings</label>
+              <ng-container *ngIf="!isStatsLoading()">
+                <div class="kpi-value" *ngIf="stats().bookedAcres != null">{{displayedStats().bookedAcres | number}} ac</div>
+                <div class="kpi-value kpi-placeholder" *ngIf="stats().bookedAcres == null">Not available</div>
+              </ng-container>
+              <div class="super-loader" *ngIf="isStatsLoading()">
+                <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              </div>
+              <div class="super-loader-bar" *ngIf="isStatsLoading()"></div>
             </div>
           </div>
         </div>
@@ -599,7 +635,7 @@ import { environment } from '../../../../environments/environment';
       <div class="filter-toolbar">
         <div class="search-box">
           <mat-icon>search</mat-icon>
-          <input type="text" placeholder="Search by Farmer Name, CNIC or App ID..." (input)="onSearchChange($event)">
+          <input type="text" placeholder="Search by Farmer Name, CNIC, Phone or App ID..." (input)="onSearchChange($event)">
         </div>
         <div class="filter-options">
           <mat-form-field appearance="outline" class="status-select">
@@ -717,6 +753,27 @@ import { environment } from '../../../../environments/environment';
                          <button mat-icon-button (click)="cancelEdit()" color="warn"><mat-icon>close</mat-icon></button>
                       </div>
                    </div>
+
+                   <!-- Contact / Phone Number -->
+                   <div class="val-group" *ngIf="editingId() !== app.id || editingField() !== 'contactNumber'">
+                      <div class="phone" *ngIf="app.contactNumber">
+                         <mat-icon class="phone-icon">phone</mat-icon>
+                         <span>{{app.contactNumber}}</span>
+                      </div>
+                      <button mat-icon-button class="inline-edit-btn" *ngIf="hasEditFeature() && app.contactNumber" (click)="startEdit(app, 'contactNumber')" title="Edit Phone">
+                         <mat-icon>edit</mat-icon>
+                      </button>
+                      <button mat-icon-button class="inline-edit-btn" *ngIf="hasEditFeature() && !app.contactNumber" (click)="startEdit(app, 'contactNumber')" title="Add Phone">
+                         <mat-icon>add</mat-icon>
+                      </button>
+                   </div>
+                   <div class="inline-edit-box" *ngIf="editingId() === app.id && editingField() === 'contactNumber'">
+                      <input type="text" [(ngModel)]="editModel.contactNumber" class="premium-input-tiny" placeholder="03XXXXXXXXX" (keyup.enter)="saveEdit(app)" (keyup.escape)="cancelEdit()">
+                      <div class="edit-btns">
+                         <button mat-icon-button (click)="saveEdit(app)" color="primary"><mat-icon>check</mat-icon></button>
+                         <button mat-icon-button (click)="cancelEdit()" color="warn"><mat-icon>close</mat-icon></button>
+                      </div>
+                   </div>
                 </div>
               </div>
             </td>
@@ -827,23 +884,65 @@ import { environment } from '../../../../environments/environment';
       box-sizing: border-box;
       padding: 24px;
     }
-    .loading-overlay .l-text {
-      margin-top: 24px;
-      font-weight: 800;
-      color: #1e293b;
-      font-size: 16px;
-      letter-spacing: -0.02em;
+    .export-progress-card {
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 32px 36px;
+      width: 90%;
+      max-width: 480px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+      border: 1px solid #e2e8f0;
       text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+
+      .export-progress-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+
+        .excel-icon {
+          font-size: 32px;
+          width: 32px;
+          height: 32px;
+          color: #10b981;
+        }
+
+        .export-title {
+          font-size: 18px;
+          font-weight: 700;
+          color: #0f172a;
+        }
+      }
+
+      .export-percent-badge {
+        font-size: 28px;
+        font-weight: 800;
+        color: #059669;
+        letter-spacing: -0.5px;
+      }
+
+      .export-progress-bar-wrap {
+        width: 100%;
+        mat-progress-bar {
+          height: 10px;
+          border-radius: 5px;
+
+          ::ng-deep .mdc-linear-progress__bar-inner {
+            border-color: #10b981 !important;
+          }
+        }
+      }
+
+      .export-status-text {
+        font-size: 13px;
+        font-weight: 600;
+        color: #64748b;
+      }
     }
-    .loading-overlay .l-sub {
-      margin-top: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      color: #64748b;
-      max-width: 320px;
-      text-align: center;
-      line-height: 1.45;
-    }
+
     @keyframes exportOverlayFadeIn {
       from { opacity: 0; }
       to { opacity: 1; }
@@ -1378,7 +1477,27 @@ import { environment } from '../../../../environments/environment';
     .farmer-cell { 
       display: flex; align-items: flex-start; gap: 8px; min-width: 0;
       .avatar-orb { flex-shrink: 0; width: 32px; height: 32px; border-radius: 10px; background: #ecfdf5; color: #059669; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 13px; }
-      .info { min-width: 0; .name { font-weight: 800; color: #1e293b; font-size: 12px; line-height: 1.3; word-break: break-word; } .cnic { font-size: 10px; font-weight: 600; color: #94a3b8; } }
+      .info { 
+        min-width: 0; 
+        .name { font-weight: 800; color: #1e293b; font-size: 12px; line-height: 1.3; word-break: break-word; } 
+        .cnic { font-size: 10px; font-weight: 600; color: #94a3b8; } 
+        .phone {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          font-size: 10px;
+          font-weight: 600;
+          color: #059669;
+          margin-top: 1px;
+          .phone-icon {
+            font-size: 11px;
+            width: 11px;
+            height: 11px;
+            line-height: 11px;
+            color: #10b981;
+          }
+        }
+      }
     }
     .district-division-cell {
       min-width: 0;
@@ -1631,7 +1750,7 @@ export class ManageFarmerApplicationsComponent implements OnInit {
   hasSubsidyRequestFeature = signal(false);
   editingId = signal<number | null>(null);
   editingField = signal<string | null>(null);
-  editModel = { farmerName: '', fatherName: '', cnic: '' };
+  editModel = { farmerName: '', fatherName: '', cnic: '', contactNumber: '' };
 
   divisions = signal<Division[]>([]);
   regions = signal<Region[]>([]);
@@ -1679,6 +1798,9 @@ export class ManageFarmerApplicationsComponent implements OnInit {
   isLoading = signal(false);
   /** True while paging through list() for Excel export (same filters as the table). */
   isExporting = signal(false);
+  exportProgressPercent = signal(0);
+  exportFetchedCount = signal(0);
+  exportTotalCount = signal(0);
   isStatsLoading = signal(false);
   applications = signal<FarmerApplicationPayload[]>([]);
   stats = signal<any>({
@@ -1694,7 +1816,9 @@ export class ManageFarmerApplicationsComponent implements OnInit {
     booked: 0, qicRequested: 0, qicInspectionRequests: 0, qicApproved: 0, dicPending: 0, dicInProgress: 0, dicApproved: 0,
     qicPending: 0, qicCompleted: 0, dicCompleted: 0,
     totalFirmsRegistered: 0, trackerIntegrated: 0,
-    expectedRevenue: 0, receivedRevenue: 0, pendingRevenue: 0
+    expectedRevenue: 0, receivedRevenue: 0, pendingRevenue: 0,
+    // animation start points only; whether a figure exists is read from stats()
+    farmingAreaAcres: 0, trackingHours: 0, bookedAcres: 0
   });
 
   dicApprovedCount = signal<number>(0);
@@ -1748,7 +1872,11 @@ export class ManageFarmerApplicationsComponent implements OnInit {
       return;
     }
     this.isExporting.set(true);
-    const pageSize = 500;
+    this.exportProgressPercent.set(0);
+    this.exportFetchedCount.set(0);
+    this.exportTotalCount.set(this.totalCount());
+
+    const pageSize = 50;
     const accumulated: FarmerApplicationPayload[] = [];
     let totalElements = 0;
 
@@ -1771,6 +1899,7 @@ export class ManageFarmerApplicationsComponent implements OnInit {
           next: (res: PagedResponse<FarmerApplicationPayload>) => {
             if (page === 0) {
               totalElements = res.totalElements;
+              this.exportTotalCount.set(totalElements);
               if (totalElements === 0) {
                 this.isExporting.set(false);
                 this.snackBar.open('No applications to export for the current filters.', 'Dismiss', {
@@ -1780,12 +1909,21 @@ export class ManageFarmerApplicationsComponent implements OnInit {
               }
             }
             accumulated.push(...res.content);
+            this.exportFetchedCount.set(accumulated.length);
+            const percent = totalElements > 0
+              ? Math.min(100, Math.round((accumulated.length / totalElements) * 100))
+              : 100;
+            this.exportProgressPercent.set(percent);
+
             const done =
               accumulated.length >= totalElements || res.content.length === 0;
             if (done) {
-              this.isExporting.set(false);
-              this.writeApplicationsExcel(accumulated);
-              this.snackBar.open(`Exported ${accumulated.length} row(s) to Excel.`, 'OK', { duration: 3500 });
+              this.exportProgressPercent.set(100);
+              setTimeout(() => {
+                this.isExporting.set(false);
+                this.writeApplicationsExcel(accumulated);
+                this.snackBar.open(`Exported ${accumulated.length} row(s) to Excel.`, 'OK', { duration: 3500 });
+              }, 250);
             } else {
               loadPage(page + 1);
             }
@@ -1806,6 +1944,7 @@ export class ManageFarmerApplicationsComponent implements OnInit {
       'Applicant Name': app.farmerName ?? '',
       'Father Name': app.fatherName ?? '',
       CNIC: String(app.cnic ?? ''),
+      'Phone Number': String(app.contactNumber ?? (app as any).phoneNumber ?? (app as any).phone ?? '').trim(),
       District: (app.districtName ?? '').trim() || '—',
       'Asset ID': (app.uniqueImplementId ?? '').trim() || 'Pending',
       'Application Ref': app.applicationNumber ?? '',
@@ -1820,6 +1959,7 @@ export class ManageFarmerApplicationsComponent implements OnInit {
       { wch: 22 },
       { wch: 22 },
       { wch: 16 },
+      { wch: 18 },
       { wch: 18 },
       { wch: 28 },
       { wch: 22 },
@@ -2185,7 +2325,8 @@ export class ManageFarmerApplicationsComponent implements OnInit {
     this.editModel = { 
       farmerName: app.farmerName, 
       fatherName: app.fatherName, 
-      cnic: app.cnic 
+      cnic: app.cnic,
+      contactNumber: app.contactNumber || ''
     };
   }
 
@@ -2212,7 +2353,7 @@ export class ManageFarmerApplicationsComponent implements OnInit {
       },
       error: (err) => {
         console.error('Update failed', err);
-        this.snackBar.open('Failed to update field', 'Error', { duration: 3000 });
+        this.snackBar.open(err?.error?.message || 'Failed to update field', 'Error', { duration: 6000 });
       }
     });
   }

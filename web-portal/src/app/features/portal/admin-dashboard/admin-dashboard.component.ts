@@ -85,6 +85,10 @@ import * as L from 'leaflet';
             <mat-icon>location_searching</mat-icon>
           </button>
 
+          <button mat-icon-button class="reset-btn" [matTooltip]="isFullscreen ? 'Exit Full Screen' : 'Full Screen Map'" (click)="toggleFullscreen()">
+            <mat-icon>{{ isFullscreen ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
+          </button>
+
           <button mat-icon-button class="reset-btn" matTooltip="Reset Filters" (click)="resetFilters()">
             <mat-icon>refresh</mat-icon>
           </button>
@@ -150,7 +154,7 @@ import * as L from 'leaflet';
         </div>
 
         <!-- Map Section -->
-        <div class="map-section">
+        <div class="map-section" [class.is-fullscreen]="isFullscreen">
           <div class="map-glass">
             <div class="map-canvas-wrapper">
               <!-- Floating Drilldown Header -->
@@ -162,6 +166,11 @@ import * as L from 'leaflet';
                   <div class="dd-title">{{ getSelectedDistrictName() }}</div>
                   <div class="dd-sub">District View</div>
                 </div>
+              </div>
+              <div class="floating-fullscreen-btn">
+                <button mat-icon-button class="fullscreen-map-btn" [matTooltip]="isFullscreen ? 'Exit Full Screen' : 'Full Screen Map'" (click)="toggleFullscreen()">
+                  <mat-icon>{{ isFullscreen ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
+                </button>
               </div>
               <div id="admin-map" class="map-canvas"></div>
             </div>
@@ -1423,6 +1432,62 @@ import * as L from 'leaflet';
       color: #3b82f6;
       font-weight: 800;
     }
+
+    /* ───── Fullscreen Map Styles ───── */
+    .floating-fullscreen-btn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 1000;
+    }
+
+    .fullscreen-map-btn {
+      background: rgba(15, 23, 42, 0.75) !important;
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15) !important;
+      color: #38bdf8 !important;
+      width: 38px !important;
+      height: 38px !important;
+      border-radius: 10px !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      transition: all 0.25s ease !important;
+
+      &:hover {
+        background: rgba(15, 23, 42, 0.95) !important;
+        border-color: rgba(56, 189, 248, 0.5) !important;
+        transform: scale(1.05);
+        color: #7dd3fc !important;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      }
+    }
+
+    .map-section.is-fullscreen {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      z-index: 999999 !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      background: #0a0f1e !important;
+    }
+
+    .map-section.is-fullscreen .map-glass {
+      height: 100vh !important;
+      border-radius: 0 !important;
+      border: none !important;
+    }
+
+    .map-section.is-fullscreen .map-canvas-wrapper {
+      height: calc(100vh - 60px) !important;
+    }
+
+    .map-section.is-fullscreen .map-canvas {
+      height: 100% !important;
+    }
   `]
 })
 export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -1466,6 +1531,7 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
   selectedRegionId: number | null = null;
   selectedDivisionId: number | null = null;
   selectedDistrictId: number | null = null;
+  isFullscreen = false;
   private trackerDataReady = false;
   private statsDataReady = false;
   private trackersFinishedRendering = false;
@@ -2169,5 +2235,41 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
     if (hours < 24) return hours + 'h ago';
     const days = Math.floor(hours / 24);
     return days + 'd ago';
+  }
+
+  toggleFullscreen(): void {
+    const mapSection = document.querySelector('.map-section');
+    if (!this.isFullscreen) {
+      this.isFullscreen = true;
+      if (mapSection && mapSection.requestFullscreen) {
+        mapSection.requestFullscreen().catch(() => {});
+      }
+    } else {
+      this.isFullscreen = false;
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+    setTimeout(() => {
+      if (this.map) {
+        this.map.invalidateSize();
+      }
+    }, 200);
+  }
+
+  @HostListener('document:fullscreenchange', ['$event'])
+  @HostListener('document:webkitfullscreenchange', ['$event'])
+  @HostListener('document:mozfullscreenchange', ['$event'])
+  @HostListener('document:MSFullscreenChange', ['$event'])
+  onFullscreenChange(event?: Event): void {
+    const isFS = !!document.fullscreenElement;
+    if (this.isFullscreen !== isFS) {
+      this.isFullscreen = isFS;
+    }
+    setTimeout(() => {
+      if (this.map) {
+        this.map.invalidateSize();
+      }
+    }, 200);
   }
 }

@@ -22,6 +22,8 @@ import { HttpEventType } from '@angular/common/http';
 import * as QRCode from 'qrcode';
 import { MachineLiveReportService } from '../../../../core/services/machine-live-report.service';
 import html2canvas from 'html2canvas';
+import { FirmService } from '../../../../core/services/firm.service';
+import { Firm } from '../../../../core/models/firm.model';
 
 // Finalizing application lifecycle view
 @Component({
@@ -143,7 +145,7 @@ import html2canvas from 'html2canvas';
 
       <!-- DIC DECISION WIZARD: Premium Sign-off Interface -->
       <div class="loading-overlay decision-wizard" *ngIf="isDicDecisionWizardActive()">
-        <div class="selection-card">
+        <div class="selection-card dic-modal-card">
           <div class="wizard-header">
             <mat-icon class="dic-icon">verified_user</mat-icon>
             <h3>DIC Official Sign-off</h3>
@@ -172,34 +174,40 @@ import html2canvas from 'html2canvas';
 
           <!-- Acceptance Path: Signed Dossier Upload -->
           <div class="wizard-body upload-step" *ngIf="dicDecisionProcess() === 'ACCEPT'">
-             <div class="step-meta">
-                <mat-icon>upload_file</mat-icon>
-                <span>Upload Official Scanned Dossier (Signed DIC Report)</span>
-             </div>
-             
-             <div class="upload-area" (click)="signedFileInput.click()" [class.has-file]="!!signedDicFile" style="margin-bottom: 16px;">
-                <input type="file" #signedFileInput hidden (change)="onSignedFileSelected($event)" accept="application/pdf">
-                <mat-icon>{{ signedDicFile ? 'task' : 'cloud_upload' }}</mat-icon>
-                <div class="file-text">{{ signedDicFile ? signedDicFile.name : 'Click to Browse Signed DIC PDF' }}</div>
-             </div>
+             <div class="dic-upload-grid">
+                <div class="dic-upload-col">
+                   <div class="step-meta">
+                      <mat-icon>upload_file</mat-icon>
+                      <span>Upload Official Scanned Dossier (Signed DIC Report)</span>
+                   </div>
+                   
+                   <div class="upload-area" (click)="signedFileInput.click()" [class.has-file]="!!signedDicFile">
+                      <input type="file" #signedFileInput hidden (change)="onSignedFileSelected($event)" accept="application/pdf">
+                      <mat-icon>{{ signedDicFile ? 'task' : 'cloud_upload' }}</mat-icon>
+                      <div class="file-text">{{ signedDicFile ? signedDicFile.name : 'Click to Browse Signed DIC PDF' }}</div>
+                   </div>
+                </div>
 
-             <div class="step-meta">
-                <mat-icon>upload_file</mat-icon>
-                <span>Upload Official Scanned Dossier (Signed ES Screening)</span>
-             </div>
+                <div class="dic-upload-col">
+                   <div class="step-meta">
+                      <mat-icon>upload_file</mat-icon>
+                      <span>Upload Official Scanned Dossier (Signed ES Screening)</span>
+                   </div>
 
-             <div class="upload-area" (click)="signedEsFileInput.click()" [class.has-file]="!!signedEsScreeningFile">
-                <input type="file" #signedEsFileInput hidden (change)="onSignedEsFileSelected($event)" accept="application/pdf">
-                <mat-icon>{{ signedEsScreeningFile ? 'task' : 'cloud_upload' }}</mat-icon>
-                <div class="file-text">{{ signedEsScreeningFile ? signedEsScreeningFile.name : 'Click to Browse Signed ES PDF' }}</div>
+                   <div class="upload-area" (click)="signedEsFileInput.click()" [class.has-file]="!!signedEsScreeningFile">
+                      <input type="file" #signedEsFileInput hidden (change)="onSignedEsFileSelected($event)" accept="application/pdf">
+                      <mat-icon>{{ signedEsScreeningFile ? 'task' : 'cloud_upload' }}</mat-icon>
+                      <div class="file-text">{{ signedEsScreeningFile ? signedEsScreeningFile.name : 'Click to Browse Signed ES PDF' }}</div>
+                   </div>
+                </div>
              </div>
              
              <!-- NEW: Approval Remarks Section -->
-             <div class="step-meta" style="margin-top: 16px;">
+             <div class="step-meta" style="margin-top: 14px;">
                 <mat-icon>mode_comment</mat-icon>
                 <span>Final Approval Remarks (Optional)</span>
              </div>
-             <textarea class="remarks-area" style="min-height: 80px;" placeholder="Add final observations or committee notes..." [(ngModel)]="dicApprovalRemarks"></textarea>
+             <textarea class="remarks-area" style="min-height: 56px; height: 56px;" placeholder="Add final observations or committee notes..." [ngModel]="dicApprovalRemarks()" (ngModelChange)="dicApprovalRemarks.set($event)"></textarea>
 
              <div class="wizard-actions">
                 <button mat-button (click)="dicDecisionProcess.set(null)">BACK</button>
@@ -213,7 +221,7 @@ import html2canvas from 'html2canvas';
                 <mat-icon>report_problem</mat-icon>
                 <span>Provide Justification for Deferral</span>
              </div>
-             <textarea class="remarks-area" placeholder="Enter findings or missing requirements..." [(ngModel)]="dicDeferRemarks"></textarea>
+             <textarea class="remarks-area" placeholder="Enter findings or missing requirements..." [ngModel]="dicDeferRemarks()" (ngModelChange)="dicDeferRemarks.set($event)"></textarea>
              <div class="wizard-actions">
                 <button mat-button (click)="dicDecisionProcess.set(null)">BACK</button>
                 <button mat-flat-button color="warn" [disabled]="!dicDeferRemarks().trim()" (click)="submitDicDeferral()">DEFER INSPECTION</button>
@@ -503,6 +511,13 @@ import html2canvas from 'html2canvas';
               <p class="instr">Secure this application by providing deposit (CDR) details for procurement.</p>
               
               <div class="action-form">
+                <div class="form-group" *ngIf="isAdminUser()">
+                  <label>Select Firm <span style="color: #ef4444">*</span></label>
+                  <select [(ngModel)]="bookingModel.bookedByFirmId" class="premium-input">
+                    <option [ngValue]="null" disabled selected>-- Select a Firm --</option>
+                    <option *ngFor="let firm of firms()" [value]="firm.id">{{ firm.name }}</option>
+                  </select>
+                </div>
                 <div class="form-group">
                   <label>CDR Number <span style="color: #ef4444">*</span></label>
                   <input type="text" [(ngModel)]="bookingModel.cdrNo" class="premium-input" placeholder="E.g. 0543219">
@@ -515,9 +530,21 @@ import html2canvas from 'html2canvas';
                   <label>CDR Amount (Rs.)</label>
                   <input type="number" [(ngModel)]="bookingModel.cdrAmount" class="premium-input">
                 </div>
+                <div class="form-group">
+                  <label>CDR Date <span style="color: #ef4444">*</span></label>
+                  <input type="date" [(ngModel)]="bookingModel.cdrDate" class="premium-input">
+                </div>
+                <div class="form-group">
+                  <label>Booking Date <span style="color: #ef4444">*</span></label>
+                  <input type="date" [(ngModel)]="bookingModel.bookingDate" class="premium-input">
+                </div>
+                <div class="form-group">
+                  <label>Booking Receipt Number <span style="color: #ef4444">*</span></label>
+                  <input type="number" [(ngModel)]="bookingModel.bookingReceiptNumber" class="premium-input" placeholder="Enter Receipt No.">
+                </div>
 
                 <div class="form-group">
-                   <label>Deposit Slip / CDR Copy <span style="color: #ef4444">*</span></label>
+                   <label>Deposit Slip / CDR Copy</label>
                    <app-file-upload 
                     (fileSelected)="onFileSelected($event)" 
                     [progress]="uploadProgress()" 
@@ -525,7 +552,7 @@ import html2canvas from 'html2canvas';
                    </app-file-upload>
                 </div>
                 
-                <button mat-flat-button class="execute-btn booking-btn" (click)="onExecuteBooking()" [disabled]="isProcessingBooking() || !bookingModel.cdrNo">
+                <button mat-flat-button class="execute-btn booking-btn" (click)="onExecuteBooking()" [disabled]="isProcessingBooking() || !bookingModel.cdrNo || !bookingModel.cdrBankName || !bookingModel.cdrDate || !bookingModel.bookingDate || !bookingModel.bookingReceiptNumber || (isAdminUser() && !bookingModel.bookedByFirmId)">
                   <mat-icon *ngIf="!isProcessingBooking()">verified_user</mat-icon>
                   <span *ngIf="!isProcessingBooking()">Confirm & Secure Booking</span>
                   <span *ngIf="isProcessingBooking()">Processing Booking...</span>
@@ -716,7 +743,7 @@ import html2canvas from 'html2canvas';
             </div>
             <div class="info-body">
               <p class="instr">Fill in allotment details to generate the official allotment letter and proceed with booking.</p>
-              <p class="instr instr-warn" *ngIf="app.allotmentCategory && !isBallotWinnerCategory(app.allotmentCategory)">
+              <p class="instr instr-warn" *ngIf="!allowWaitingListAllotment && app.allotmentCategory && !isBallotWinnerCategory(app.allotmentCategory)">
                 Allotment letters can only be generated for farmers on the Winner list. This application is on the waiting list ({{ app.allotmentCategory }}).
               </p>
               <div class="action-form">
@@ -733,7 +760,7 @@ import html2canvas from 'html2canvas';
                   <input type="date" [(ngModel)]="allotmentModel.date" class="premium-input">
                 </div>
                 
-                <button mat-flat-button class="execute-btn" (click)="onExecuteAllotment()" [disabled]="isProcessingAllotment() || !allotmentModel.number || !allotmentModel.date || !isBallotWinnerCategory(app.allotmentCategory)">
+                <button mat-flat-button class="execute-btn" (click)="onExecuteAllotment()" [disabled]="isProcessingAllotment() || !allotmentModel.number || !allotmentModel.date || (!allowWaitingListAllotment && !isBallotWinnerCategory(app.allotmentCategory))">
                   <mat-icon *ngIf="!isProcessingAllotment()">document_scanner</mat-icon>
                   <span *ngIf="!isProcessingAllotment()">Confirm & Allot</span>
                   <span *ngIf="isProcessingAllotment()">Generating Allotment Letter...</span>
@@ -839,10 +866,10 @@ import html2canvas from 'html2canvas';
                 </div>
 
                 <!-- Download Attachment Button (Redesigned for context) -->
-                <div class="attachment-action" *ngIf="item.attachmentPath || (item.action === 'SUBSIDY_RELEASED' && app.subsidyReleaseProofPath)">
-                  <button mat-flat-button class="download-sign-btn" (click)="downloadAttachment(item.attachmentPath || app.subsidyReleaseProofPath!)">
+                <div class="attachment-action" *ngIf="getHistoryAttachmentPath(item) || (item.action === 'SUBSIDY_RELEASED' && app.subsidyReleaseProofPath)">
+                  <button mat-flat-button class="download-sign-btn" (click)="downloadAttachment(getHistoryAttachmentPath(item) || app.subsidyReleaseProofPath!)">
                     <mat-icon>file_download</mat-icon> 
-                    <span>{{ item.action === 'DIC_START' ? 'Click Here to Download DIC Performa' : (item.action === 'ES_SCREENING_GEN' ? 'Download ES Screening Document' : (item.action === 'ES_SCREENING_SIGNED' ? 'Download Signed ES Screening' : (item.action === 'QIC_BILL_GENERATED' ? 'Click Here to Download' : (item.action === 'SUBSIDY_RELEASED' ? 'Download Subsidy Release Proof' : 'Download Signed Report')))) }}</span>
+                    <span>{{ item.action === 'Application Booking' ? 'Download CDR / Deposit Slip' : (item.action === 'DIC_START' ? 'Click Here to Download DIC Performa' : (item.action === 'ES_SCREENING_GEN' ? 'Download ES Screening Document' : (item.action === 'ES_SCREENING_SIGNED' ? 'Download Signed ES Screening' : (item.action === 'QIC_BILL_GENERATED' ? 'Click Here to Download' : (item.action === 'SUBSIDY_RELEASED' ? 'Download Subsidy Release Proof' : 'Download Signed Report'))))) }}</span>
                   </button>
                 </div>
                 
@@ -894,9 +921,14 @@ import html2canvas from 'html2canvas';
             </div>
             <div class="form-group">
               <label>Balloting Category</label>
-              <select [(ngModel)]="ballotModel.category" class="premium-input">
-                <option *ngFor="let opt of ballotCategoryOptions" [value]="opt">{{opt}}</option>
+              <select [(ngModel)]="ballotModel.categoryType" class="premium-input">
+                <option value="Winner">Winner</option>
+                <option value="Waiting">Waiting</option>
               </select>
+            </div>
+            <div class="form-group">
+              <label>Category Number (1 - 1000)</label>
+              <input type="number" [(ngModel)]="ballotModel.categoryNumber" min="1" max="1000" class="premium-input" placeholder="E.g. 1">
             </div>
           </div>
 
@@ -1497,11 +1529,18 @@ import html2canvas from 'html2canvas';
     .dic-reject-btn { font-weight: 800; font-size: 10px; height: 32px; border-radius: 8px; }
 
     /* DECISION WIZARD STYLES */
-    .decision-wizard { background: rgba(15, 23, 42, 0.9) !important; z-index: 1000 !important; }
-    .selection-card { background: white; width: 420px; border-radius: 20px; padding: 32px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
-    .wizard-header { text-align: center; margin-bottom: 24px; .dic-icon { font-size: 48px; width: 48px; height: 48px; color: #020617; } h3 { font-size: 20px; font-weight: 800; color: #0f172a; margin: 12px 0 4px; } p { font-size: 13px; color: #64748b; font-weight: 500; } }
+    .decision-wizard { background: rgba(15, 23, 42, 0.9) !important; z-index: 1000 !important; padding: 16px; overflow-y: auto; }
+    .selection-card { background: white; width: 440px; max-width: 95vw; max-height: 90vh; overflow-y: auto; border-radius: 20px; padding: 28px 32px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+    .dic-modal-card { width: 760px; max-width: 95vw; }
+    .dic-upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 2px; }
+    .dic-upload-col { display: flex; flex-direction: column; }
+    @media (max-width: 640px) {
+      .dic-modal-card { width: 100%; }
+      .dic-upload-grid { grid-template-columns: 1fr; }
+    }
+    .wizard-header { text-align: center; margin-bottom: 18px; .dic-icon { font-size: 40px; width: 40px; height: 40px; color: #020617; } h3 { font-size: 20px; font-weight: 800; color: #0f172a; margin: 8px 0 2px; } p { font-size: 13px; color: #64748b; font-weight: 500; margin: 0; } }
     .option-grid { display: flex; gap: 16px; margin-bottom: 20px; }
-    .accept-opt, .defer-opt { flex: 1; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 16px; border: 2px solid transparent; 
+    .accept-opt, .defer-opt { flex: 1; height: 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 16px; border: 2px solid transparent; 
        mat-icon { font-size: 28px; width: 28px; height: 28px; }
        .opt-label-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
        label { font-size: 13px; font-weight: 800; cursor: pointer; color: inherit; } span { font-size: 10px; opacity: 0.8; font-weight: 700; }
@@ -1509,13 +1548,14 @@ import html2canvas from 'html2canvas';
     .accept-opt { background: #ecfdf5 !important; color: #065f46 !important; border-color: #059669; }
     .defer-opt { background: #fef2f2 !important; color: #991b1b !important; border-color: #dc2626; }
     .cancel-wizard { width: 100%; font-size: 11px; font-weight: 800; color: #94a3b8; letter-spacing: 1px; }
-    .upload-step, .remarks-step { .step-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; color: #334155; margin-bottom: 16px; mat-icon { font-size: 18px; width: 18px; height: 18px; } } }
-    .upload-area { height: 100px; border: 2px dashed #cbd5e1; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f8fafc; cursor: pointer; transition: all 0.2s;
-       mat-icon { color: #64748b; font-size: 32px; width: 32px; height: 32px; } .file-text { font-size: 11px; font-weight: 700; color: #475569; margin-top: 8px; }
+    .upload-step, .remarks-step { .step-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: #334155; margin-bottom: 8px; mat-icon { font-size: 17px; width: 17px; height: 17px; color: #475569; } } }
+    .upload-area { height: 90px; border: 2px dashed #cbd5e1; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f8fafc; cursor: pointer; transition: all 0.2s; padding: 6px 12px;
+       mat-icon { color: #64748b; font-size: 28px; width: 28px; height: 28px; } 
+       .file-text { font-size: 11px; font-weight: 700; color: #475569; margin-top: 6px; max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
        &:hover { border-color: #3b82f6; background: #eff6ff; } &.has-file { border-color: #10b981; background: #f0fdf4; mat-icon { color: #10b981; } }
     }
-    .remarks-area { width: 100%; height: 100px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; font-size: 13px; font-weight: 500; font-family: inherit; resize: none; &:focus { border-color: #3b82f6; outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); } }
-    .wizard-actions { display: flex; justify-content: space-between; margin-top: 24px; button { font-weight: 800; text-transform: uppercase; letter-spacing: 1px; font-size: 11px; } }
+    .remarks-area { width: 100%; height: 60px; min-height: 56px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; font-size: 12px; font-weight: 500; font-family: inherit; resize: vertical; box-sizing: border-box; &:focus { border-color: #3b82f6; outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); } }
+    .wizard-actions { display: flex; justify-content: space-between; margin-top: 18px; button { font-weight: 800; text-transform: uppercase; letter-spacing: 1px; font-size: 11px; } }
 
     .cnic-download-actions { display: flex; gap: 8px; margin-top: 4px; align-items: center; }
     .mini-tag {
@@ -1559,9 +1599,11 @@ export class ApplicationDetailsComponent implements OnInit {
   private fileUploadService = inject(FileUploadService);
   private snackBar = inject(MatSnackBar);
   private machineLiveReportService = inject(MachineLiveReportService);
+  private firmService = inject(FirmService);
 
   application = signal<FarmerApplicationPayload | null>(null);
   isLoading = signal(true);
+  firms = signal<Firm[]>([]);
   /** While resolving last GPS from machine live report for View Map. */
   isOpeningMap = signal(false);
 
@@ -1696,12 +1738,9 @@ export class ApplicationDetailsComponent implements OnInit {
   isProcessingBallot = signal(false);
   ballotModel = {
     date: new Date().toISOString().split('T')[0],
-    category: 'Winner-1'
+    categoryType: 'Winner',
+    categoryNumber: 1
   };
-  ballotCategoryOptions: string[] = [
-    ...Array.from({ length: 20 }, (_, i) => `Winner-${i + 1}`),
-    ...Array.from({ length: 20 }, (_, i) => `Waiting-${i + 1}`)
-  ];
 
   openBallotWizard() { this.isBallotWizardActive.set(true); }
   closeBallotWizard() { this.isBallotWizardActive.set(false); }
@@ -1711,13 +1750,14 @@ export class ApplicationDetailsComponent implements OnInit {
     if (!app || !app.id) return;
 
     this.isProcessingBallot.set(true);
-    this.applicationService.ballot(app.id, this.ballotModel.category, this.ballotModel.date)
+    const category = `${this.ballotModel.categoryType}-${this.ballotModel.categoryNumber}`;
+    this.applicationService.ballot(app.id, category, this.ballotModel.date)
       .pipe(finalize(() => this.isProcessingBallot.set(false)))
       .subscribe({
         next: (updated) => {
           this.application.set(updated);
           this.closeBallotWizard();
-          this.snackBar.open('Farmer balloted successfully as ' + this.ballotModel.category, 'Close', {
+          this.snackBar.open('Farmer balloted successfully as ' + category, 'Close', {
             duration: 4000, horizontalPosition: 'right', verticalPosition: 'top'
           });
         },
@@ -1742,7 +1782,11 @@ export class ApplicationDetailsComponent implements OnInit {
     cdrNo: '',
     cdrBankName: '',
     cdrAmount: 0,
-    remarks: 'Booking initiated from application details.'
+    cdrDate: new Date().toISOString().split('T')[0],
+    bookingDate: new Date().toISOString().split('T')[0],
+    bookingReceiptNumber: '',
+    remarks: 'Booking initiated from application details.',
+    bookedByFirmId: null as number | null
   };
   isProcessingBooking = signal(false);
 
@@ -1789,7 +1833,8 @@ export class ApplicationDetailsComponent implements OnInit {
   }
 
   /** Set to true to re-enable PDF generation, upload, and download on this page. */
-  private readonly allotmentLetterFeatureEnabled = false;
+  private readonly allotmentLetterFeatureEnabled = environment.allotmentLetterFeatureEnabled;
+  readonly allowWaitingListAllotment = environment.allowWaitingListAllotment;
 
   /** Ballot / allotment category from API (e.g. Winner-3, Waiting-2). Only Winner-* may receive an allotment letter. */
   isBallotWinnerCategory(category: string | undefined | null): boolean {
@@ -1855,6 +1900,28 @@ export class ApplicationDetailsComponent implements OnInit {
         this.loadDetails(+id);
       }
     });
+    this.loadFirms();
+  }
+
+  loadFirms() {
+    this.firmService.getFirmsList().subscribe({
+      next: (data) => {
+        this.firms.set(data || []);
+      },
+      error: (err) => {
+        console.error('Error fetching firms list', err);
+      }
+    });
+  }
+
+  isAdminUser(): boolean {
+    const role = this.authService.currentUser()?.role?.toUpperCase();
+    if (!role) return false;
+    return role === 'ADMIN' || 
+           role === 'ROLE_ADMIN' || 
+           role.includes('ADMIN') || 
+           role.includes('LIVE_SUPPORT_CENTER') || 
+           role.includes('LIVE SUPPORT CENTER');
   }
 
   private checkFeatures() {
@@ -2057,39 +2124,44 @@ export class ApplicationDetailsComponent implements OnInit {
       return;
     }
 
-    if (!this.bookingModel.cdrNo || !this.bookingModel.cdrBankName) {
-      this.snackBar.open('Please provide CDR Number and Bank Name.', 'Close', { duration: 3000 });
+    if (this.isAdminUser() && !this.bookingModel.bookedByFirmId) {
+      this.snackBar.open('Please select a firm to link with this booking.', 'Close', { duration: 3000 });
       return;
     }
 
-    if (!this.selectedFile()) {
-      this.snackBar.open('Please upload the CDR / Deposit Slip copy.', 'Close', { duration: 3000 });
+    if (!this.bookingModel.cdrNo || !this.bookingModel.cdrBankName || !this.bookingModel.cdrDate || !this.bookingModel.bookingDate || !this.bookingModel.bookingReceiptNumber) {
+      this.snackBar.open('Please provide CDR Number, Bank Name, CDR Date, Booking Date, and Booking Receipt Number.', 'Close', { duration: 3000 });
       return;
     }
 
-    this.isProcessingBooking.set(true);
-    this.isUploadingFile.set(true);
-    this.uploadProgress.set(0);
+    if (this.selectedFile()) {
+      this.isProcessingBooking.set(true);
+      this.isUploadingFile.set(true);
+      this.uploadProgress.set(0);
 
-    this.fileUploadService.upload(this.selectedFile()!).subscribe({
-      next: (event: any) => {
-        if (event.type === HttpEventType.UploadProgress) {
-          this.uploadProgress.set(Math.round(100 * event.loaded / event.total));
-        } else if (event.type === HttpEventType.Response) {
-          const fileName = event.body.fileName;
-          this.proceedWithBooking(app.id!, app.implementId!, fileName);
+      this.fileUploadService.upload(this.selectedFile()!).subscribe({
+        next: (event: any) => {
+          if (event.type === HttpEventType.UploadProgress) {
+            this.uploadProgress.set(Math.round(100 * event.loaded / event.total));
+          } else if (event.type === HttpEventType.Response) {
+            const fileName = event.body.fileName;
+            this.proceedWithBooking(app.id!, app.implementId!, fileName);
+            this.isUploadingFile.set(false);
+          }
+        },
+        error: (err) => {
+          this.snackBar.open('File upload failed.', 'Error', { duration: 5000 });
+          this.isProcessingBooking.set(false);
           this.isUploadingFile.set(false);
         }
-      },
-      error: (err) => {
-        this.snackBar.open('File upload failed.', 'Error', { duration: 5000 });
-        this.isProcessingBooking.set(false);
-        this.isUploadingFile.set(false);
-      }
-    });
+      });
+    } else {
+      this.isProcessingBooking.set(true);
+      this.proceedWithBooking(app.id!, app.implementId!, undefined);
+    }
   }
 
-  private proceedWithBooking(applicationId: number, implementId: number, cdrFilePath: string) {
+  private proceedWithBooking(applicationId: number, implementId: number, cdrFilePath?: string) {
     const request: BookingRequest = {
       applicationId: applicationId,
       implementId: implementId,
@@ -2097,7 +2169,11 @@ export class ApplicationDetailsComponent implements OnInit {
       cdrBankName: this.bookingModel.cdrBankName,
       cdrAmount: this.bookingModel.cdrAmount,
       remarks: this.bookingModel.remarks,
-      cdrFilePath: cdrFilePath
+      cdrFilePath: cdrFilePath || undefined,
+      bookedByFirmId: this.bookingModel.bookedByFirmId || undefined,
+      cdrDate: this.bookingModel.cdrDate,
+      bookingDate: this.bookingModel.bookingDate,
+      bookingReceiptNumber: this.bookingModel.bookingReceiptNumber
     };
 
     this.bookingService.processBooking(request)
@@ -2128,7 +2204,7 @@ export class ApplicationDetailsComponent implements OnInit {
       });
       return;
     }
-    if (!this.isBallotWinnerCategory(app.allotmentCategory)) {
+    if (!this.allowWaitingListAllotment && !this.isBallotWinnerCategory(app.allotmentCategory)) {
       this.snackBar.open('Allotment letters can only be generated for ballot winners.', 'Close', { duration: 5000 });
       return;
     }
@@ -2205,7 +2281,7 @@ export class ApplicationDetailsComponent implements OnInit {
       });
       return;
     }
-    if (!this.isBallotWinnerCategory(app.allotmentCategory)) {
+    if (!this.allowWaitingListAllotment && !this.isBallotWinnerCategory(app.allotmentCategory)) {
       this.snackBar.open('Allotment letter is only available for ballot winners.', 'Close', { duration: 5000 });
       return;
     }
@@ -3071,6 +3147,21 @@ export class ApplicationDetailsComponent implements OnInit {
       return 'In Progress';
     }
     return 'Pending';
+  }
+
+  getHistoryAttachmentPath(item: any): string | null {
+    if (!item) return null;
+    if (item.attachmentPath) {
+      return item.attachmentPath;
+    }
+    if (item.remarks && item.remarks.includes('[File: ') && item.remarks.includes(']')) {
+      const startIdx = item.remarks.indexOf('[File: ') + 7;
+      const endIdx = item.remarks.indexOf(']', startIdx);
+      if (endIdx > startIdx) {
+        return item.remarks.substring(startIdx, endIdx);
+      }
+    }
+    return null;
   }
 
   downloadAttachment(path: string) {

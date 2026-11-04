@@ -225,7 +225,7 @@ import { RouterModule } from '@angular/router';
       flex-direction: column;
       padding: 60px;
       overflow: hidden;
-      background: linear-gradient(135deg, #e65100 0%, #ef6c00 100%) !important;
+      background: linear-gradient(145deg, #063816 0%, #124e24 45%, #1b632d 100%) !important;
 
       @media (max-width: 991px) {
         display: none;

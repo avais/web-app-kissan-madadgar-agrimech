@@ -10,6 +10,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { BottomNavComponent } from '../bottom-nav/bottom-nav.component';
 import { RegisterDialogComponent } from '../../features/home/home.component';
+import { MachineRegisterModalComponent } from '../../shared/components/machine-register-modal/machine-register-modal.component';
 
 @Component({
   selector: 'app-shell',
@@ -31,7 +32,7 @@ import { RegisterDialogComponent } from '../../features/home/home.component';
         <div class="header-container">
           <div class="brand" routerLink="/home">
             <img src="assets/pcap_logo.png" alt="PCAP Logo" class="brand-logo">
-            <span class="logo-text">پنجاب کلین ائیر پروگرام <span class="sub-text">(زرعی حصہ)</span></span>
+            <span class="logo-text">پنجاب کلین ائیر پروگرام <span class="sub-text">زرعی جزو</span></span>
           </div>
 
           <!-- Desktop Nav (Centered) -->
@@ -89,12 +90,17 @@ import { RegisterDialogComponent } from '../../features/home/home.component';
               <a routerLink="/home">ہوم</a>
               <a routerLink="/search">مارکیٹ پلیس</a>
               <a routerLink="/firms">رجسٹرڈ فرمیں</a>
+              <a href="https://play.google.com/store/apps/details?id=kissanmadadgar.agrimech.gop.pk" target="_blank" rel="noopener noreferrer">اینڈرائیڈ ایپ (Google Play)</a>
             </div>
             <div class="link-group">
-              <h4>مدد اور رہنمائی</h4>
-              <a href="#">ہیلپ سینٹر</a>
-              <a href="#">رابطہ کریں</a>
-              <a href="#">پرائیویسی پالیسی</a>
+              <h4>رابطہ کریں</h4>
+              <a href="tel:080017000" class="contact-footer-item">
+                <mat-icon class="footer-icon">call</mat-icon> 0800-17000 (ہیلپ لائن)
+              </a>
+              <a href="mailto:info@agrimech.gop.pk" class="contact-footer-item">
+                <mat-icon class="footer-icon">email</mat-icon> info&#64;agrimech.gop.pk
+              </a>
+              <a routerLink="/privacy-policy">پرائیویسی پالیسی</a>
             </div>
           </div>
         </div>
@@ -330,10 +336,12 @@ export class AppShellComponent {
     );
 
   openRegisterDialog() {
-    this.dialog.open(RegisterDialogComponent, {
-      width: '460px',
+    this.dialog.open(MachineRegisterModalComponent, {
+      width: '92%',
+      maxWidth: '880px',
       direction: 'rtl',
-      panelClass: 'custom-dialog-container'
+      disableClose: true,
+      panelClass: 'centered-booking-dialog'
     });
   }
 

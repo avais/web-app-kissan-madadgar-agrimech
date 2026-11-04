@@ -11,6 +11,10 @@ export interface BookingRequest {
     cdrAmount: number;
     remarks: string;
     cdrFilePath?: string;
+    bookedByFirmId?: number;
+    cdrDate?: string;
+    bookingDate?: string;
+    bookingReceiptNumber?: string;
 }
 
 @Injectable({

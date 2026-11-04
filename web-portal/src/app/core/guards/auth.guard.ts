@@ -6,10 +6,12 @@ export const authGuard = () => {
     const authService = inject(AuthService);
     const router = inject(Router);
 
-    if (authService.isLoggedIn()) {
+    const token = localStorage.getItem('clean_air_token');
+
+    if (token && !authService.isTokenExpired(token)) {
         return true;
     }
 
-    // Redirect to login if not logged in
+    authService.logout();
     return router.parseUrl('/login');
 };

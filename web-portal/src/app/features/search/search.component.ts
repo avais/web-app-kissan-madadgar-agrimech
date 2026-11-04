@@ -10,7 +10,9 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatSliderModule } from '@angular/material/slider';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MachineryService } from '../../core/services/machinery.service';
+import { AuthService } from '../../core/services/auth.service';
 import { BookingSheetComponent } from '../../shared/components/booking-sheet/booking-sheet.component';
+import { GuestMobileOtpModalComponent } from '../../shared/components/guest-mobile-otp-modal/guest-mobile-otp-modal.component';
 import { Machinery } from '../../shared/models/machinery.model';
 
 import * as L from 'leaflet';
@@ -64,7 +66,7 @@ import 'leaflet-defaulticon-compatibility';
               <span class="count-text">کل <strong>{{ totalElements() }}</strong> مشینیں ملیں</span>
             }
             <div class="view-controls">
-               <mat-button-toggle-group [ngModel]="viewMode()" (ngModelChange)="viewMode.set($event)" class="custom-toggle-group">
+               <mat-button-toggle-group [ngModel]="viewMode()" (ngModelChange)="onViewModeToggle($event)" class="custom-toggle-group">
                 <mat-button-toggle value="list">
                     <mat-icon>grid_view</mat-icon>
                 </mat-button-toggle>
@@ -80,29 +82,30 @@ import 'leaflet-defaulticon-compatibility';
         </div>
 
         <div class="results-content">
-          @if (loading()) {
-            <div class="machinery-grid">
-              @for (i of [1,2,3,4,5,6]; track i) {
-                <div class="skeleton-card">
-                  <div class="skeleton-image skeleton-pulse"></div>
-                  <div class="skeleton-body">
-                    <div class="skeleton-badge skeleton-pulse"></div>
-                    <div class="skeleton-title skeleton-pulse"></div>
-                    <div class="skeleton-subtitle skeleton-pulse"></div>
-                    <div class="skeleton-row">
-                      <div class="skeleton-item skeleton-pulse"></div>
-                      <div class="skeleton-item skeleton-pulse"></div>
-                    </div>
-                    <div class="skeleton-footer">
-                      <div class="skeleton-circle-btn skeleton-pulse"></div>
-                      <div class="skeleton-rect-btn skeleton-pulse"></div>
+          <!-- List View Wrapper -->
+          <div class="list-view-wrapper" [style.display]="viewMode() === 'list' ? 'block' : 'none'">
+            @if (loading()) {
+              <div class="machinery-grid">
+                @for (i of [1,2,3,4,5,6]; track i) {
+                  <div class="skeleton-card">
+                    <div class="skeleton-image skeleton-pulse"></div>
+                    <div class="skeleton-body">
+                      <div class="skeleton-badge skeleton-pulse"></div>
+                      <div class="skeleton-title skeleton-pulse"></div>
+                      <div class="skeleton-subtitle skeleton-pulse"></div>
+                      <div class="skeleton-row">
+                        <div class="skeleton-item skeleton-pulse"></div>
+                        <div class="skeleton-item skeleton-pulse"></div>
+                      </div>
+                      <div class="skeleton-footer">
+                        <div class="skeleton-circle-btn skeleton-pulse"></div>
+                        <div class="skeleton-rect-btn skeleton-pulse"></div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              }
-            </div>
-          } @else {
-            @if (viewMode() === 'list') {
+                }
+              </div>
+            } @else {
               @if (filteredMachines().length === 0) {
                 <div class="no-results-card">
                   <div class="no-results-icon-circle">
@@ -235,31 +238,20 @@ import 'leaflet-defaulticon-compatibility';
                   <mat-icon>chevron_left</mat-icon>
                 </button>
               </div>
-            } @else {
-              <div class="map-view-wrapper">
-                 <div #mapContainer class="leaflet-map-container"></div>
-                 
-                 <!-- Floating Directional Badges -->
-                 <div class="map-badge top-left">
-                   <mat-icon>west</mat-icon> <span>1 کلومیٹر دور</span>
-                 </div>
-                 <div class="map-badge top-right">
-                   <mat-icon>east</mat-icon> <span>3 کلومیٹر دور</span>
-                 </div>
-                 <div class="map-badge bottom-left">
-                   <mat-icon>south</mat-icon> <span>2 کلومیٹر دور</span>
-                 </div>
-  
-                 <!-- Floating Map Controls -->
-                 <div class="map-controls">
-                   <button class="control-btn" (click)="zoomIn()" title="Zoom In"><mat-icon>add</mat-icon></button>
-                   <button class="control-btn" (click)="zoomOut()" title="Zoom Out"><mat-icon>remove</mat-icon></button>
-                   <button class="control-btn" (click)="locateMe()" title="Locate Me"><mat-icon>my_location</mat-icon></button>
-                   <button class="control-btn" title="Compass"><mat-icon>explore</mat-icon></button>
-                 </div>
-              </div>
             }
-          }
+          </div>
+
+          <!-- Map View Wrapper (Always in DOM) -->
+          <div class="map-view-wrapper" [style.display]="viewMode() === 'map' ? 'block' : 'none'">
+            <div #mapContainer class="leaflet-map-container"></div>
+
+            <!-- Floating Map Controls -->
+            <div class="map-controls">
+              <button class="control-btn" (click)="zoomIn()" title="Zoom In"><mat-icon>add</mat-icon></button>
+              <button class="control-btn" (click)="zoomOut()" title="Zoom Out"><mat-icon>remove</mat-icon></button>
+              <button class="control-btn" (click)="locateMe()" title="Locate Me"><mat-icon>my_location</mat-icon></button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -786,22 +778,21 @@ import 'leaflet-defaulticon-compatibility';
     }
 
     .map-view-wrapper {
-      height: 100%;
+      height: 650px;
       min-height: 500px;
+      width: 100%;
       position: relative;
       border-radius: 24px;
       overflow: hidden;
-      border: 1px solid #eee;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
     }
 
     .leaflet-map-container {
       height: 100%;
       width: 100%;
-      filter: hue-rotate(20deg) saturate(0.8) brightness(1.05);
-    }
-
-    ::ng-deep .leaflet-tile-pane {
-      filter: sepia(0.2) hue-rotate(60deg) saturate(0.8);
+      min-height: 500px;
     }
 
     /* Custom Circular Marker Icons */
@@ -1158,6 +1149,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('mapContainer') mapContainer!: ElementRef;
 
   private machineryService = inject(MachineryService);
+  private authService = inject(AuthService);
   private dialog = inject(MatDialog);
 
   searchQuery = signal('');
@@ -1195,24 +1187,37 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   constructor() {
     // When filtered results change, update map markers
     effect(() => {
-      if (this.viewMode() === 'map') {
-        const machines = this.filteredMachines();
-        setTimeout(() => this.updateMarkers(machines), 100);
-      }
-    });
-
-    // Handle map resize when toggling viewMode
-    effect(() => {
+      const machines = this.filteredMachines();
       if (this.viewMode() === 'map') {
         setTimeout(() => {
-          if (this.map) {
-            this.map.invalidateSize();
-          } else {
+          if (!this.map) {
             this.initMap();
+          } else {
+            this.map.invalidateSize();
+            this.updateMarkers(machines);
           }
-        }, 200);
+        }, 100);
       }
     });
+  }
+
+  onViewModeToggle(mode: 'list' | 'map') {
+    this.viewMode.set(mode);
+    if (mode === 'map') {
+      setTimeout(() => {
+        if (!this.map) {
+          this.initMap();
+        } else {
+          this.map.invalidateSize();
+          this.updateMarkers(this.filteredMachines());
+        }
+      }, 50);
+      setTimeout(() => {
+        if (this.map) {
+          this.map.invalidateSize();
+        }
+      }, 300);
+    }
   }
 
   ngOnInit() {
@@ -1240,6 +1245,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy() {
     if (this.map) {
       this.map.remove();
+      this.map = undefined;
     }
     (window as any).removeEventListener('mapBook', this.onMapBookClick);
   }
@@ -1259,6 +1265,26 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
         (position) => {
           this.userLat.set(position.coords.latitude);
           this.userLng.set(position.coords.longitude);
+
+          if (this.map && !this.userMarker) {
+            const userLocation: L.LatLngExpression = [position.coords.latitude, position.coords.longitude];
+            const userIcon = L.divIcon({
+              className: 'user-location-marker',
+              html: '👨‍🌾',
+              iconSize: [50, 50],
+              iconAnchor: [25, 25]
+            });
+
+            this.userMarker = L.marker(userLocation, { icon: userIcon })
+              .addTo(this.map)
+              .bindTooltip(`
+                <div class="user-callout" style="text-align:right;" dir="rtl">
+                  <span class="title">آپ کا مقام</span>
+                  <span class="subtitle">موجودہ لوکیشن</span>
+                </div>
+              `, { permanent: true, direction: 'top', offset: [0, -30], className: 'custom-user-tooltip' });
+          }
+
           this.loadAvailableMachines();
         },
         (error) => {
@@ -1333,7 +1359,11 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     if (distId) {
       const selected = this.districts().find(d => d.id === distId);
       if (selected && selected.latitude && selected.longitude && this.map) {
-        this.map.setView([selected.latitude, selected.longitude], 12);
+        const dLat = parseFloat(selected.latitude);
+        const dLng = parseFloat(selected.longitude);
+        if (!isNaN(dLat) && !isNaN(dLng)) {
+          this.map.setView([dLat, dLng], 12);
+        }
       }
     }
     this.loadAvailableMachines();
@@ -1342,43 +1372,62 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   private initMap() {
     if (this.map || !this.mapContainer) return;
 
-    // Center on user's location if available, otherwise default to Sargodha
-    const center: L.LatLngExpression = 
-      this.userLat() && this.userLng() 
-        ? [this.userLat()!, this.userLng()!] 
-        : [32.0740, 72.6861];
+    let center: L.LatLngExpression = [31.5204, 74.3587];
+    let zoom = 11;
+
+    if (this.userLat() && this.userLng()) {
+      center = [this.userLat()!, this.userLng()!];
+      zoom = 13;
+    } else if (this.selectedDistrictId()) {
+      const selected = this.districts().find(d => d.id === this.selectedDistrictId());
+      if (selected && selected.latitude && selected.longitude) {
+        const dLat = parseFloat(selected.latitude);
+        const dLng = parseFloat(selected.longitude);
+        if (!isNaN(dLat) && !isNaN(dLng)) {
+          center = [dLat, dLng];
+          zoom = 12;
+        }
+      }
+    }
 
     this.map = L.map(this.mapContainer.nativeElement, {
       zoomControl: false
-    }).setView(center, 13);
+    }).setView(center, zoom);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      minZoom: 5,
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      attribution: '&copy; Google Maps'
     }).addTo(this.map);
 
     // Add User Location Marker
-    const userLocation: L.LatLngExpression = 
-      this.userLat() && this.userLng() 
-        ? [this.userLat()!, this.userLng()!] 
-        : [32.0850, 72.6711];
+    if (this.userLat() && this.userLng()) {
+      const userLocation: L.LatLngExpression = [this.userLat()!, this.userLng()!];
+      const userIcon = L.divIcon({
+        className: 'user-location-marker',
+        html: '👨‍🌾',
+        iconSize: [50, 50],
+        iconAnchor: [25, 25]
+      });
 
-    const userIcon = L.divIcon({
-      className: 'user-location-marker',
-      html: '👨‍🌾',
-      iconSize: [50, 50],
-      iconAnchor: [25, 25]
-    });
-
-    this.userMarker = L.marker(userLocation, { icon: userIcon })
-      .addTo(this.map)
-      .bindTooltip(`
-        <div class="user-callout" style="text-align:right;" dir="rtl">
-          <span class="title">آپ کا مقام</span>
-          <span class="subtitle">موجودہ لوکیشن</span>
-        </div>
-      `, { permanent: true, direction: 'top', offset: [0, -30], className: 'custom-user-tooltip' });
+      this.userMarker = L.marker(userLocation, { icon: userIcon })
+        .addTo(this.map)
+        .bindTooltip(`
+          <div class="user-callout" style="text-align:right;" dir="rtl">
+            <span class="title">آپ کا مقام</span>
+            <span class="subtitle">موجودہ لوکیشن</span>
+          </div>
+        `, { permanent: true, direction: 'top', offset: [0, -30], className: 'custom-user-tooltip' });
+    }
 
     this.updateMarkers(this.filteredMachines());
+
+    setTimeout(() => {
+      if (this.map) {
+        this.map.invalidateSize();
+      }
+    }, 200);
   }
 
   private updateMarkers(machines: any[]) {
@@ -1387,32 +1436,54 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     this.markers.forEach(m => m.remove());
     this.markers = [];
 
+    const validLatLngs: L.LatLngExpression[] = [];
+
     machines.forEach(mach => {
-      const lat = mach.latitude;
-      const lng = mach.longitude;
-      if (lat && lng) {
-        const imgUrl = mach.machinePictures?.[0] || 'assets/machine_2.png';
-        const iconHtml = `
-          <div class="marker-circle">
-            <span class="marker-label" style="background:#2e7d32; color:white; border-color:#1b5e20;">${mach.distance || 'کچھ قدم دور'}</span>
-            <img src="${imgUrl}" alt="${mach.MachineName}">
-          </div>
-        `;
+      const rawLat = mach.latitude;
+      const rawLng = mach.longitude;
+      if (rawLat !== null && rawLat !== undefined && rawLng !== null && rawLng !== undefined) {
+        const lat = typeof rawLat === 'number' ? rawLat : parseFloat(rawLat);
+        const lng = typeof rawLng === 'number' ? rawLng : parseFloat(rawLng);
 
-        const customIcon = L.divIcon({
-          className: 'machinery-marker-icon',
-          html: iconHtml,
-          iconSize: [50, 50],
-          iconAnchor: [25, 25]
-        });
+        if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+          const imgUrl = mach.machinePictures?.[0] || 'assets/machine_2.png';
+          const iconHtml = `
+            <div class="marker-circle">
+              <span class="marker-label" style="background:#2e7d32; color:white; border-color:#1b5e20;">${mach.distance || 'کچھ قدم دور'}</span>
+              <img src="${imgUrl}" alt="${mach.MachineName || 'مشین'}">
+            </div>
+          `;
 
-        const marker = L.marker([lat, lng], { icon: customIcon })
-          .addTo(this.map!)
-          .bindPopup(this.generatePopupHtml(mach));
+          const customIcon = L.divIcon({
+            className: 'machinery-marker-icon',
+            html: iconHtml,
+            iconSize: [50, 50],
+            iconAnchor: [25, 25]
+          });
 
-        this.markers.push(marker);
+          const marker = L.marker([lat, lng], { icon: customIcon })
+            .addTo(this.map!)
+            .bindPopup(this.generatePopupHtml(mach));
+
+          this.markers.push(marker);
+          validLatLngs.push([lat, lng]);
+        }
       }
     });
+
+    if (validLatLngs.length > 0) {
+      const bounds = L.latLngBounds(validLatLngs);
+      this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+    } else if (this.selectedDistrictId()) {
+      const selected = this.districts().find(d => d.id === this.selectedDistrictId());
+      if (selected && selected.latitude && selected.longitude) {
+        const dLat = parseFloat(selected.latitude);
+        const dLng = parseFloat(selected.longitude);
+        if (!isNaN(dLat) && !isNaN(dLng)) {
+          this.map.setView([dLat, dLng], 12);
+        }
+      }
+    }
   }
 
   zoomIn() { this.map?.zoomIn(); }
@@ -1422,8 +1493,16 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
       this.userLat() && this.userLng() 
         ? [this.userLat()!, this.userLng()!] 
         : (this.userMarker ? [this.userMarker.getLatLng().lat, this.userMarker.getLatLng().lng] : null);
-    if (coords) {
-      this.map?.setView(coords as L.LatLngExpression, 15);
+    if (coords && this.map) {
+      this.map.setView(coords as L.LatLngExpression, 15);
+    } else if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        this.userLat.set(pos.coords.latitude);
+        this.userLng.set(pos.coords.longitude);
+        if (this.map) {
+          this.map.setView([pos.coords.latitude, pos.coords.longitude], 15);
+        }
+      });
     }
   }
 
@@ -1495,6 +1574,26 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   openBookingSheet(machine: any) {
+    if (this.authService.isLoggedIn()) {
+      this.launchBookingSheet(machine);
+    } else {
+      const dialogRef = this.dialog.open(GuestMobileOtpModalComponent, {
+        data: { machine },
+        width: '90%',
+        maxWidth: '480px',
+        panelClass: 'centered-guest-auth-dialog',
+        direction: 'rtl'
+      });
+
+      dialogRef.afterClosed().subscribe(result => {
+        if (result && result.success) {
+          this.launchBookingSheet(machine);
+        }
+      });
+    }
+  }
+
+  private launchBookingSheet(machine: any) {
     const mappedMachine: Machinery = {
       id: machine.fleetId,
       title: machine.MachineName,
@@ -1509,13 +1608,17 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
       firmName: machine.farmerName,
       tags: machine.project?.projectName ? [machine.project.projectName] : [],
       imported: false,
-      crop: 'Wheat/Rice'
+      crop: 'Wheat/Rice',
+      farmerName: machine.farmerName,
+      mobile: machine.mobile,
+      projectName: machine.project?.projectName,
+      subsidy: machine.project?.subsidy
     };
 
     this.dialog.open(BookingSheetComponent, {
       data: mappedMachine,
-      width: '90%',
-      maxWidth: '600px',
+      width: '92%',
+      maxWidth: '820px',
       panelClass: 'centered-booking-dialog'
     });
   }

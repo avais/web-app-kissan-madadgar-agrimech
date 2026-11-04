@@ -95,15 +95,15 @@ import { forkJoin, finalize, of, switchMap } from 'rxjs';
                     <label class="section-label">CNIC Number (National ID)</label>
                     <div class="cnic-input-group">
                       <div class="cnic-segment">
-                        <input *ngFor="let i of [0,1,2,3,4]" type="text" maxlength="1" class="cnic-box" [formControl]="getCnicControl(0, i)" (keyup)="onCnicKeyUp($event, 0, i)" [id]="'cnic-0-'+i">
+                        <input *ngFor="let i of [0,1,2,3,4]" type="text" maxlength="1" class="cnic-box" [formControl]="getCnicControl(0, i)" (keyup)="onCnicKeyUp($event, 0, i)" (paste)="onCnicPaste($event)" [id]="'cnic-0-'+i">
                       </div>
                       <span class="hyphen">-</span>
                       <div class="cnic-segment">
-                        <input *ngFor="let i of [0,1,2,3,4,5,6]" type="text" maxlength="1" class="cnic-box" [formControl]="getCnicControl(1, i)" (keyup)="onCnicKeyUp($event, 1, i)" [id]="'cnic-1-'+i">
+                        <input *ngFor="let i of [0,1,2,3,4,5,6]" type="text" maxlength="1" class="cnic-box" [formControl]="getCnicControl(1, i)" (keyup)="onCnicKeyUp($event, 1, i)" (paste)="onCnicPaste($event)" [id]="'cnic-1-'+i">
                       </div>
                       <span class="hyphen">-</span>
                       <div class="cnic-segment">
-                        <input type="text" maxlength="1" class="cnic-box" [formControl]="getCnicControl(2, 0)" (keyup)="onCnicKeyUp($event, 2, 0)" [id]="'cnic-2-0'">
+                        <input type="text" maxlength="1" class="cnic-box" [formControl]="getCnicControl(2, 0)" (keyup)="onCnicKeyUp($event, 2, 0)" (paste)="onCnicPaste($event)" [id]="'cnic-2-0'">
                       </div>
                     </div>
                   </div>
@@ -736,6 +736,40 @@ export class RegisterFarmerApplicationComponent implements OnInit {
     }
   }
 
+  onCnicPaste(event: ClipboardEvent) {
+    event.preventDefault();
+    const clipboardData = event.clipboardData || (window as any).clipboardData;
+    if (!clipboardData) return;
+    const pastedText = clipboardData.getData('text');
+    const digits = pastedText.replace(/\D/g, '');
+    if (digits.length === 0) return;
+
+    let digitIndex = 0;
+    // Segment 0: 5 digits
+    for (let i = 0; i < 5; i++) {
+      if (digitIndex < digits.length) {
+        this.getCnicControl(0, i).setValue(digits[digitIndex++]);
+      }
+    }
+    // Segment 1: 7 digits
+    for (let i = 0; i < 7; i++) {
+      if (digitIndex < digits.length) {
+        this.getCnicControl(1, i).setValue(digits[digitIndex++]);
+      }
+    }
+    // Segment 2: 1 digit
+    if (digitIndex < digits.length) {
+      this.getCnicControl(2, 0).setValue(digits[digitIndex++]);
+    }
+
+    const lastSeg = digitIndex <= 5 ? 0 : (digitIndex <= 12 ? 1 : 2);
+    const lastIdx = digitIndex <= 5 ? (digitIndex - 1) : (digitIndex <= 12 ? (digitIndex - 6) : 0);
+    const focusId = `cnic-${lastSeg}-${lastIdx}`;
+    setTimeout(() => {
+      document.getElementById(focusId)?.focus();
+    }, 10);
+  }
+
   onFileSelected(event: any, type: string) {
     const file = event.target.files[0];
     if (type === 'front') this.cnicFront = file; else this.cnicBack = file;
@@ -768,14 +802,16 @@ export class RegisterFarmerApplicationComponent implements OnInit {
       });
       return;
     }
+    const phone = this.farmerForm.value.contactNumber;
     this.checkingCnic.set(true);
-    this.applicationService.checkCnicExists(cnic).pipe(
+    this.applicationService.checkCnicExists(cnic, phone).pipe(
       finalize(() => this.checkingCnic.set(false))
     ).subscribe({
       next: (res) => {
         if (res.exists) {
+          const errMsg = res.message || 'This CNIC or Phone Number is already registered.';
           this.snackBar.open(
-            'This CNIC is already registered. You cannot continue with a duplicate CNIC.',
+            errMsg,
             'Close',
             { duration: 7000, horizontalPosition: 'right', verticalPosition: 'top' }
           );
@@ -784,7 +820,7 @@ export class RegisterFarmerApplicationComponent implements OnInit {
         stepper.next();
       },
       error: () => {
-        this.snackBar.open('Could not verify CNIC. Please try again.', 'Close', {
+        this.snackBar.open('Could not verify CNIC and phone number. Please try again.', 'Close', {
           duration: 5000,
           horizontalPosition: 'right',
           verticalPosition: 'top'

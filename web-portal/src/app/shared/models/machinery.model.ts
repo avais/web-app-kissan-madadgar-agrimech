@@ -14,6 +14,10 @@ export interface Machinery {
     imported: boolean;
     crop?: string;
     imageUrl?: string;
+    farmerName?: string;
+    mobile?: string;
+    projectName?: string;
+    subsidy?: string;
 }
 
 export interface Firm {

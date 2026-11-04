@@ -1,11 +1,15 @@
 import { Component, inject, OnInit, OnDestroy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { RouterModule } from '@angular/router';
+import * as QRCode from 'qrcode';
+import { environment } from '../../../environments/environment';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { MachineRegisterModalComponent } from '../../shared/components/machine-register-modal/machine-register-modal.component';
 
 @Component({
   selector: 'app-register-dialog',
@@ -401,61 +405,108 @@ export class RegisterDialogComponent {
   template: `
     <div class="landing-page" dir="rtl">
       
+      <!-- Popup Announcement Modal Overlay (Dialogue Box Banner) -->
+      <div class="popup-modal-overlay" *ngIf="showPopupModal() && announcements().length > 0">
+        <div class="popup-modal-container animate-pop">
+          <button class="modal-close-btn" (click)="closePopupModal()">
+            <mat-icon>close</mat-icon>
+          </button>
+
+          <div class="popup-modal-header">
+            <span class="popup-badge">حکومتِ پنجاب کا انقلابی قدم</span>
+            <h3>پنجاب کلین ایئر پروگرام - زرعی مشینری اسکیم</h3>
+          </div>
+
+          <!-- Popup Slider -->
+          <div class="popup-slider-wrapper">
+            <div class="popup-slide" *ngFor="let item of announcements(); let i = index" [class.active]="activePopupSlideIndex() === i">
+              <a [href]="item.clickable_url || item.clickableUrl || 'javascript:void(0)'" [target]="(item.clickable_url || item.clickableUrl) ? '_blank' : '_self'">
+                <img [src]="item.web_banner_url || item.webBannerUrl || item.app_banner_url || item.appBannerUrl" alt="اعلان بینر" class="popup-banner-img" />
+              </a>
+            </div>
+
+            <!-- Nav Arrows -->
+            <button class="slider-arrow prev" *ngIf="announcements().length > 1" (click)="prevPopupSlide()">
+              <mat-icon>chevron_right</mat-icon>
+            </button>
+            <button class="slider-arrow next" *ngIf="announcements().length > 1" (click)="nextPopupSlide()">
+              <mat-icon>chevron_left</mat-icon>
+            </button>
+
+            <!-- Dots -->
+            <div class="slider-dots" *ngIf="announcements().length > 1">
+              <span class="dot" *ngFor="let item of announcements(); let i = index" [class.active]="activePopupSlideIndex() === i" (click)="setPopupSlide(i)"></span>
+            </div>
+          </div>
+
+          <div class="popup-modal-footer">
+            <button mat-flat-button color="primary" class="btn-md popup-action-btn" (click)="scrollToDownloadApp()">
+              <mat-icon>get_app</mat-icon> PCAP - رینٹل سروسز ایپ ڈاؤن لوڈ کریں!!!
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Option A: Artistic Top Hero Banner Slider with Zoom-Out & Ambient Backdrop -->
+      <section class="top-hero-banner-section">
+        <div class="container">
+          <div class="artistic-banner-wrapper">
+            <div class="banner-slider-card">
+              <!-- Slide 0: New CM Banner 2 -->
+              <div class="banner-slide" [class.active]="activeHeroBannerIndex() === 0">
+                <div class="slide-ambient-bg" style="background-image: url('assets/cm-banner-2.png');"></div>
+                <div class="slide-content-frame">
+                  <img src="assets/cm-banner-2.png" alt="وزیر اعلیٰ پنجاب مریم نواز شریف - PCAP - رینٹل سروسز بینر" class="hero-banner-img" />
+                </div>
+              </div>
+
+              <!-- Slide 1: Primary Banner -->
+              <div class="banner-slide" [class.active]="activeHeroBannerIndex() === 1">
+                <div class="slide-ambient-bg" style="background-image: url('assets/kissan_madadgar_main_banner.jpg');"></div>
+                <div class="slide-content-frame">
+                  <img src="assets/kissan_madadgar_main_banner.jpg" alt="PCAP - رینٹل سروسز بینر" class="hero-banner-img" />
+                </div>
+              </div>
+
+              <!-- Artistic Overlay Vignette -->
+              <div class="banner-vignette-overlay"></div>
+
+              <!-- Glassmorphism Navigation Arrows -->
+              <button class="slider-nav-btn prev" (click)="prevHeroBannerSlide()" aria-label="پچھلا بینر">
+                <mat-icon>chevron_right</mat-icon>
+              </button>
+              <button class="slider-nav-btn next" (click)="nextHeroBannerSlide()" aria-label="اگلا بینر">
+                <mat-icon>chevron_left</mat-icon>
+              </button>
+
+              <!-- Modern Pill Pagination Dots -->
+              <div class="slider-pagination">
+                <span class="dot" [class.active]="activeHeroBannerIndex() === 0" (click)="setHeroBannerSlide(0)"></span>
+                <span class="dot" [class.active]="activeHeroBannerIndex() === 1" (click)="setHeroBannerSlide(1)"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Section 1: Hero Section (پنجاب کلین ائیر پروگرام تعارف) -->
       <section class="hero-section">
         <div class="container">
-          <div class="hero-grid">
-            <div class="hero-content">
-              <span class="hero-badge animate-fade">حکومت پنجاب کا انقلابی قدم</span>
-              <h1 class="animate-up">پنجاب کا سب سے بڑا <br><span>فضائی اور زرعی اقدام</span></h1>
-              <p class="animate-up delay-1">
-                دھوئیں اور سموگ کے خاتمے کے لیے فصلوں کی باقیات جلانے کے بجائے ماحول دوست اور جدید زرعی مشینری کا استعمال یقینی بنائیں۔ پنجاب کلین ائیر پروگرام کے ساتھ جڑیں اور آلودگی سے پاک سرسبز پنجاب کی تعمیر میں اپنا حصہ ڈالیں۔
-              </p>
-              
-              <div class="hero-btns animate-up delay-2">
-                <button mat-flat-button color="primary" class="btn-lg main-btn" routerLink="/search">مشینیں کرایہ پر لیں</button>
-                <button mat-stroked-button class="btn-lg secondary-btn" (click)="openRegisterDialog()">اپنی مشینری کرایہ پر دینے کے لیے رجسٹر کروائیں</button>
-              </div>
-            </div>
+          <div class="hero-intro-box text-center">
+            <span class="hero-badge animate-fade">حکومت پنجاب کا انقلابی قدم</span>
+            <h1 class="animate-up">پنجاب کا سب سے بڑا <span>کلین ائیر پروگرام</span></h1>
+            <p class="animate-up delay-1">
+              دھوئیں اور سموگ کے خاتمے کے لیے فصلوں کی باقیات جلانے کے بجائے ماحول دوست اور جدید زرعی مشینری کا استعمال یقینی بنائیں۔ پنجاب کلین ائیر پروگرام کے ساتھ جڑیں اور آلودگی سے پاک سرسبز پنجاب کی تعمیر میں اپنا حصہ ڈالیں۔
+            </p>
             
-            <div class="hero-visual animate-fade">
-              <div class="visual-glow-circle"></div>
-
-              <!-- Premium Lottery / Coupon Badge -->
-              <div class="lottery-coupon-badge">
-                <div class="coupon-stamp">
-                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <!-- Ribbon tails -->
-                    <path d="M8 14L5 21L12 18L19 21L16 14" fill="#ffb300" opacity="0.8"/>
-                    <!-- Starburst base -->
-                    <path d="M12 2L14.2 4.5L17.5 4L17.8 7.3L21 8.5L19.2 11.5L20.5 14.8L17.2 15.2L15.3 18.2L12 16.8L8.7 18.2L6.8 15.2L3.5 15.8L4.8 12.5L3 9.5L6.2 8.3L6.5 5L9.8 5.5L12 2Z" fill="#ffc107"/>
-                    <!-- Inner circle -->
-                    <circle cx="12" cy="10" r="5.5" fill="#d84315"/>
-                    <!-- Check mark inside circle -->
-                    <path d="M10 10L11.5 11.5L14.5 8.5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                </div>
-                
-                <div class="coupon-divider"></div>
-
-                <div class="coupon-content">
-                  <span class="coupon-tag">پنجاب کلین ائیر پروگرام</span>
-                  <span class="coupon-title">سپر سیڈر چلوائیں اور <strong>5,000 روپے فی ایکڑ</strong> لیں!</span>
-                </div>
-              </div>
-
-              <!-- Faded Slider representing transparent machines -->
-              <div class="machine-slider-container">
-                <div class="machine-slide" [class.active]="activeMachineIndex() === 0">
-                  <img src="assets/machine_1.png" alt="Harvester" class="slider-machine-img">
-                </div>
-                <div class="machine-slide" [class.active]="activeMachineIndex() === 1">
-                  <img src="assets/machine_2.png" alt="Super Seeder" class="slider-machine-img">
-                </div>
-                <div class="machine-slide" [class.active]="activeMachineIndex() === 2">
-                  <img src="assets/machine_3.png" alt="Hay Baler" class="slider-machine-img">
-                </div>
-              </div>
+            <div class="hero-btns animate-up delay-2">
+              <button mat-flat-button color="primary" class="btn-lg main-btn" routerLink="/search">
+                <mat-icon class="btn-icon">agriculture</mat-icon>
+                <span>مشینیں کرایہ پر لیں</span>
+              </button>
+              <button mat-stroked-button class="btn-lg secondary-btn" (click)="openRegisterDialog()">
+                <mat-icon class="btn-icon">app_registration</mat-icon>
+                <span>اپنی مشینری کرایہ پر دینے کے لیے رجسٹر کروائیں</span>
+              </button>
             </div>
           </div>
         </div>
@@ -467,7 +518,38 @@ export class RegisterDialogComponent {
           <div class="section-grid">
             <div class="section-visual">
               <div class="machine-glow-bg"></div>
-              <img src="assets/machine_2.png" alt="Super Seeder" class="machine-img">
+
+              <!-- Premium Lottery / Coupon Badge -->
+              <div class="lottery-coupon-badge">
+                <div class="coupon-stamp">
+                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M8 14L5 21L12 18L19 21L16 14" fill="#ffb300" opacity="0.8"/>
+                    <path d="M12 2L14.2 4.5L17.5 4L17.8 7.3L21 8.5L19.2 11.5L20.5 14.8L17.2 15.2L15.3 18.2L12 16.8L8.7 18.2L6.8 15.2L3.5 15.8L4.8 12.5L3 9.5L6.2 8.3L6.5 5L9.8 5.5L12 2Z" fill="#ffc107"/>
+                    <circle cx="12" cy="10" r="5.5" fill="#d84315"/>
+                    <path d="M10 10L11.5 11.5L14.5 8.5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                
+                <div class="coupon-divider"></div>
+
+                <div class="coupon-content">
+                  <span class="coupon-tag">پنجاب کلین ائیر پروگرام</span>
+                  <span class="coupon-title">سپر سیڈر چلوائیں اور <strong>5,000 روپے فی ایکڑ</strong> سبسڈی حاصل کریں!</span>
+                </div>
+              </div>
+
+              <!-- Machinery Faded Slider moved into Section 2 -->
+              <div class="machine-slider-container">
+                <div class="machine-slide" [class.active]="activeMachineIndex() === 0">
+                  <img src="assets/machine_2.png" alt="Super Seeder" class="slider-machine-img">
+                </div>
+                <div class="machine-slide" [class.active]="activeMachineIndex() === 1">
+                  <img src="assets/machine_1.png" alt="Harvester" class="slider-machine-img">
+                </div>
+                <div class="machine-slide" [class.active]="activeMachineIndex() === 2">
+                  <img src="assets/machine_3.png" alt="Hay Baler" class="slider-machine-img">
+                </div>
+              </div>
             </div>
             
             <div class="section-content">
@@ -539,7 +621,7 @@ export class RegisterDialogComponent {
         </div>
       </section>
 
-      <!-- Section 4: Download App (کسان مددگار ایپ ڈاؤن لوڈ کریں) -->
+      <!-- Section 4: Download App (PCAP - رینٹل سروسز ایپ ڈاؤن لوڈ کریں) -->
       <section id="download-section" class="download-section">
         <div class="container">
           <div class="section-grid reverse">
@@ -548,7 +630,7 @@ export class RegisterDialogComponent {
               <div class="phone-frame">
                 <div class="phone-notch"></div>
                 <div class="phone-screen">
-                  <img src="assets/app_screenshot.png" alt="Kissan Madadgar Mobile App Screen" class="app-screenshot">
+                  <img src="assets/app_screenshot.png" alt="PCAP - رینٹل سروسز موبائل ایپ اسکرین" class="app-screenshot">
                 </div>
                 <div class="phone-home-button"></div>
               </div>
@@ -556,55 +638,59 @@ export class RegisterDialogComponent {
 
             <!-- Right Side: Download info & Play Store Icon -->
             <div class="section-content">
-              <span class="section-badge">کسان مددگار موبائل ایپلیکیشن</span>
-              <h2>کسان مددگار اینڈرائیڈ ایپ ڈاؤن لوڈ کریں</h2>
+              <span class="section-badge">PCAP - رینٹل سروسز موبائل ایپلیکیشن</span>
+              <h2>PCAP - رینٹل سروسز اینڈرائیڈ ایپ ڈاؤن لوڈ کریں</h2>
               <p>
-                حکومت پنجاب کا یہ خصوصی موبائل پلیٹ فارم کسانوں کو براہ راست فرموں سے جوڑتا ہے۔ اب اپنی انگلیوں کے اشارے پر زرعی سروس حاصل کریں، بکنگ ٹریک کریں اور ادائیگی کریں۔
+                محکمہ زراعت، حکومتِ پنجاب کا یہ جدید ڈیجیٹل پلیٹ فارم کاشتکاروں کو مستند زرعی سروس فراہم کنندگان سے براہِ راست منسلک کرتا ہے۔ اب گھر بیٹھے جدید زرعی مشینری باآسانی بک کریں، سروس کی پیش رفت معلوم کریں اور شفاف نظام کے تحت سہولیات حاصل کریں۔
               </p>
               
               <div class="download-container">
                 <!-- QR Code Box -->
                 <div class="qr-box">
                   <div class="qr-svg-wrapper">
-                    <svg viewBox="0 0 100 100" class="qr-svg">
-                      <rect width="100" height="100" fill="white"/>
-                      <rect x="10" y="10" width="25" height="25" fill="#1b5e20" stroke="white" stroke-width="2"/>
-                      <rect x="15" y="15" width="15" height="15" fill="white"/>
-                      <rect x="19" y="19" width="7" height="7" fill="#1b5e20"/>
+                    @if (appQrCodeUrl()) {
+                      <img [src]="appQrCodeUrl()" alt="Google Play QR Code" class="qr-svg">
+                    } @else {
+                      <svg viewBox="0 0 100 100" class="qr-svg">
+                        <rect width="100" height="100" fill="white"/>
+                        <rect x="10" y="10" width="25" height="25" fill="#1b5e20" stroke="white" stroke-width="2"/>
+                        <rect x="15" y="15" width="15" height="15" fill="white"/>
+                        <rect x="19" y="19" width="7" height="7" fill="#1b5e20"/>
 
-                      <rect x="65" y="10" width="25" height="25" fill="#1b5e20" stroke="white" stroke-width="2"/>
-                      <rect x="70" y="15" width="15" height="15" fill="white"/>
-                      <rect x="74" y="19" width="7" height="7" fill="#1b5e20"/>
+                        <rect x="65" y="10" width="25" height="25" fill="#1b5e20" stroke="white" stroke-width="2"/>
+                        <rect x="70" y="15" width="15" height="15" fill="white"/>
+                        <rect x="74" y="19" width="7" height="7" fill="#1b5e20"/>
 
-                      <rect x="10" y="65" width="25" height="25" fill="#1b5e20" stroke="white" stroke-width="2"/>
-                      <rect x="15" y="70" width="15" height="15" fill="white"/>
-                      <rect x="19" y="74" width="7" height="7" fill="#1b5e20"/>
+                        <rect x="10" y="65" width="25" height="25" fill="#1b5e20" stroke="white" stroke-width="2"/>
+                        <rect x="15" y="70" width="15" height="15" fill="white"/>
+                        <rect x="19" y="74" width="7" height="7" fill="#1b5e20"/>
 
-                      <rect x="42" y="15" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="52" y="22" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="42" y="35" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="52" y="42" width="6" height="6" fill="#1b5e20"/>
-                      
-                      <rect x="15" y="45" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="25" y="52" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="75" y="45" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="85" y="52" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="42" y="15" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="52" y="22" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="42" y="35" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="52" y="42" width="6" height="6" fill="#1b5e20"/>
+                        
+                        <rect x="15" y="45" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="25" y="52" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="75" y="45" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="85" y="52" width="6" height="6" fill="#1b5e20"/>
 
-                      <rect x="42" y="65" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="52" y="72" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="65" y="65" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="75" y="72" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="85" y="65" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="80" y="80" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="65" y="82" width="6" height="6" fill="#1b5e20"/>
-                      <rect x="48" y="82" width="6" height="6" fill="#1b5e20"/>
-                    </svg>
+                        <rect x="42" y="65" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="52" y="72" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="65" y="65" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="75" y="72" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="85" y="65" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="80" y="80" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="65" y="82" width="6" height="6" fill="#1b5e20"/>
+                        <rect x="48" y="82" width="6" height="6" fill="#1b5e20"/>
+                      </svg>
+                    }
                   </div>
                   <span class="qr-text">کیو آر کوڈ اسکین کر کے انسٹال کریں</span>
                 </div>
 
                 <!-- Google Play Button -->
-                <a href="https://play.google.com/store" target="_blank" class="play-store-btn">
+                <a href="https://play.google.com/store/apps/details?id=kissanmadadgar.agrimech.gop.pk" target="_blank" rel="noopener noreferrer" class="play-store-btn">
                   <svg viewBox="0 0 24 24" class="play-icon">
                     <path fill="#ffffff" d="M3,5.27V18.73c0,0.89,0.97,1.44,1.73,0.99l11.45-6.73c0.77-.45,0.77-1.54,0-2L4.73,4.28C3.97,3.83,3,4.38,3,5.27Z"/>
                     <path fill="#EA4335" d="M3,5.27L12.5,12L3,18.73V5.27Z"/>
@@ -664,27 +750,41 @@ export class RegisterDialogComponent {
     /* Button Customizations */
     .btn-lg {
       height: 56px;
-      padding: 0 36px;
+      padding: 0 32px;
       border-radius: 14px;
       font-size: 16px;
       font-weight: 700;
+      font-family: 'Noto Sans Arabic', sans-serif !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+
+      .mat-icon, .btn-icon {
+        font-size: 22px;
+        width: 22px;
+        height: 22px;
+        line-height: 22px;
+      }
     }
 
     .main-btn {
       background-color: #2e7d32 !important;
       color: white !important;
+      font-family: 'Noto Sans Arabic', sans-serif !important;
     }
 
     .secondary-btn {
-      background: white !important;
-      border: 2px solid #cbd5e1 !important;
-      color: #334155 !important;
+      background: #f1fbf4 !important;
+      border: 2px solid #2e7d32 !important;
+      color: #2e7d32 !important;
+      font-family: 'Noto Sans Arabic', sans-serif !important;
       transition: all 0.2s ease;
       
       &:hover {
-        background: #f8fafc !important;
-        border-color: #2e7d32 !important;
-        color: #2e7d32 !important;
+        background: #e2f7e7 !important;
+        border-color: #1b5e20 !important;
+        color: #1b5e20 !important;
       }
     }
 
@@ -696,11 +796,493 @@ export class RegisterDialogComponent {
       font-weight: 700;
       background-color: #2e7d32 !important;
       color: white !important;
+      font-family: 'Noto Sans Arabic', sans-serif !important;
+    }
+
+    /* Top Banner Slider Styling */
+    .top-banner-slider-section {
+      padding: 24px 0 12px;
+      background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+
+      .banner-slider-wrapper {
+        position: relative;
+        width: 100%;
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.1);
+        border: 2px solid #e2e8f0;
+        background: #ffffff;
+      }
+
+      .banner-slide {
+        display: none;
+        width: 100%;
+        opacity: 0;
+        transition: opacity 0.5s ease-in-out;
+
+        &.active {
+          display: block;
+          opacity: 1;
+        }
+
+        .top-banner-img {
+          width: 100%;
+          height: auto;
+          max-height: 480px;
+          object-fit: cover;
+          display: block;
+        }
+      }
+
+      .top-slider-arrow {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.9);
+        border: 1px solid #cbd5e1;
+        color: #1e293b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 10;
+        transition: all 0.2s ease;
+
+        &:hover {
+          background: #ffffff;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+          color: #2e7d32;
+        }
+
+        &.prev { right: 16px; }
+        &.next { left: 16px; }
+      }
+
+      .top-slider-dots {
+        position: absolute;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 8px;
+        z-index: 10;
+
+        .dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: rgba(255, 255, 255, 0.6);
+          border: 1px solid rgba(0, 0, 0, 0.2);
+          cursor: pointer;
+          transition: all 0.3s ease;
+
+          &.active {
+            width: 28px;
+            border-radius: 10px;
+            background: #2e7d32;
+          }
+        }
+      }
+    }
+
+    /* Popup Modal Overlay Styling */
+    .popup-modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      z-index: 99999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    .popup-modal-container {
+      position: relative;
+      background: #ffffff;
+      border-radius: 24px;
+      padding: 20px 24px 24px;
+      width: 92%;
+      max-width: 780px;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.3);
+      border: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-sizing: border-box;
+      animation: popupScale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+
+      .modal-close-btn {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        color: #475569;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        z-index: 20;
+
+        &:hover {
+          background: #ef4444;
+          color: white;
+          border-color: #ef4444;
+        }
+      }
+
+      .popup-modal-header {
+        text-align: center;
+        margin-bottom: 16px;
+        padding-top: 4px;
+
+        .popup-badge {
+          display: inline-block;
+          background: #e8f5e9;
+          color: #2e7d32;
+          font-size: 13px;
+          font-weight: 700;
+          padding: 4px 14px;
+          border-radius: 20px;
+          border: 1px solid #a5d6a7;
+          margin-bottom: 8px;
+        }
+
+        h3 {
+          font-size: 19px;
+          font-weight: 800;
+          color: #0f172a;
+          margin: 0;
+        }
+      }
+
+      .popup-slider-wrapper {
+        position: relative;
+        width: 100%;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+        border: 1px solid #cbd5e1;
+        flex-shrink: 1;
+
+        .popup-slide {
+          display: none;
+          width: 100%;
+          opacity: 0;
+          transition: opacity 0.4s ease;
+
+          &.active {
+            display: block;
+            opacity: 1;
+          }
+
+          .popup-banner-img {
+            width: 100%;
+            height: auto;
+            max-height: 380px;
+            object-fit: contain;
+            background-color: #042f14;
+            display: block;
+          }
+        }
+
+        .slider-arrow {
+          position: absolute;
+          top: 50%;
+          transform: translateY(-50%);
+          width: 40px;
+          height: 40px;
+          border-radius: 50%;
+          background: rgba(255, 255, 255, 0.9);
+          border: 1px solid #cbd5e1;
+          color: #1e293b;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          z-index: 10;
+
+          &:hover {
+            background: #ffffff;
+            color: #2e7d32;
+          }
+
+          &.prev { right: 12px; }
+          &.next { left: 12px; }
+        }
+
+        .slider-dots {
+          position: absolute;
+          bottom: 12px;
+          left: 50%;
+          transform: translateX(-50%);
+          display: flex;
+          gap: 6px;
+          z-index: 10;
+
+          .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.7);
+            cursor: pointer;
+
+            &.active {
+              width: 22px;
+              border-radius: 8px;
+              background: #2e7d32;
+            }
+          }
+        }
+      }
+
+      .popup-modal-footer {
+        margin-top: 20px;
+        text-align: center;
+
+        .popup-action-btn {
+          height: 50px;
+          padding: 0 32px;
+          border-radius: 12px;
+          font-size: 16px;
+          font-weight: 700;
+          background-color: #2e7d32 !important;
+          color: white !important;
+        }
+      }
+    }
+
+    @keyframes popupScale {
+      0% { transform: scale(0.85); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Top Hero Banner Section (Artistic Luxury UI/UX) */
+    .top-hero-banner-section {
+      padding: 32px 0 20px;
+      background: linear-gradient(180deg, #f8fafc 0%, #edf7f0 100%);
+      
+      .container {
+        max-width: 1140px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      .artistic-banner-wrapper {
+        position: relative;
+        padding: 8px;
+        border-radius: 28px;
+        background: linear-gradient(145deg, rgba(255,255,255,0.8), rgba(220,240,225,0.4));
+        box-shadow: 0 20px 50px -10px rgba(15, 23, 42, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(10px);
+      }
+
+      .banner-slider-card {
+        position: relative;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 16px 40px rgba(2, 44, 22, 0.22);
+        border: 1px solid rgba(46, 125, 50, 0.25);
+        background: #022c16;
+        min-height: 280px;
+      }
+
+      .banner-slide {
+        display: none;
+        position: relative;
+        width: 100%;
+        overflow: hidden;
+        
+        &.active {
+          display: block;
+
+          .slide-ambient-bg {
+            animation: ambientFade 1.2s ease-out forwards;
+          }
+
+          .hero-banner-img {
+            animation: zoomOutCinematic 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          }
+        }
+
+        .slide-ambient-bg {
+          position: absolute;
+          inset: -20px;
+          background-size: cover;
+          background-position: center;
+          filter: blur(35px) opacity(0.32) saturate(1.4);
+          transform: scale(1.1);
+          pointer-events: none;
+          z-index: 1;
+        }
+
+        .slide-content-frame {
+          position: relative;
+          z-index: 2;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 8px;
+        }
+
+        .hero-banner-img {
+          width: 100%;
+          height: auto;
+          max-height: 440px;
+          object-fit: contain;
+          display: block;
+          border-radius: 16px;
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+          transform: scale(1.05);
+          opacity: 0.6;
+
+          @media (max-width: 768px) {
+            max-height: 260px;
+          }
+        }
+      }
+
+      .banner-vignette-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 3;
+        background: radial-gradient(circle at center, rgba(0,0,0,0) 60%, rgba(0,25,10,0.3) 100%),
+                    linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0.2) 100%);
+      }
+
+      .slider-nav-btn {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.25);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.5);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 10;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+        transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.95);
+          color: #1b5e20;
+          transform: translateY(-50%) scale(1.12);
+          box-shadow: 0 10px 25px rgba(255, 193, 7, 0.35);
+        }
+
+        &.prev { right: 20px; }
+        &.next { left: 20px; }
+      }
+
+      .slider-pagination {
+        position: absolute;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 10px;
+        z-index: 10;
+        padding: 8px 18px;
+        background: rgba(2, 44, 22, 0.65);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-radius: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+
+        .dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: rgba(255, 255, 255, 0.4);
+          cursor: pointer;
+          transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+
+          &:hover {
+            background: rgba(255, 255, 255, 0.8);
+          }
+
+          &.active {
+            width: 32px;
+            border-radius: 12px;
+            background: linear-gradient(90deg, #ffc107, #4caf50);
+            box-shadow: 0 0 12px rgba(76, 175, 80, 0.5);
+          }
+        }
+      }
+    }
+
+    @keyframes zoomOutCinematic {
+      0% {
+        transform: scale(1.06);
+        opacity: 0.4;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    @keyframes ambientFade {
+      0% { opacity: 0; }
+      100% { opacity: 0.32; }
+    }
+
+    .hero-intro-box {
+      max-width: 860px;
+      margin: 0 auto;
+      text-align: center;
+
+      h1 {
+        font-size: 42px;
+        font-weight: 900;
+        color: #0f172a;
+        margin: 12px 0 20px;
+
+        span {
+          color: #2e7d32;
+        }
+
+        @media (max-width: 768px) {
+          font-size: 28px;
+        }
+      }
+
+      p {
+        font-size: 17px;
+        color: #475569;
+        line-height: 1.7;
+        margin: 0 auto 28px;
+        max-width: 720px;
+      }
+
+      .hero-btns {
+        justify-content: center;
+      }
     }
 
     /* Section 1: Hero Section */
     .hero-section {
-      padding: 80px 0 100px;
+      padding: 40px 0 50px;
       background: linear-gradient(135deg, #f1fbf4 0%, #ffffff 100%);
       overflow: hidden;
     }
@@ -780,21 +1362,22 @@ export class RegisterDialogComponent {
     .lottery-coupon-badge {
       display: inline-flex;
       align-items: center;
-      gap: 20px;
+      gap: 16px;
       background-color: #f7fdf9;
       background-image: 
         radial-gradient(circle at 0 50%, transparent 10px, #f7fdf9 11px), 
         radial-gradient(circle at 100% 50%, transparent 10px, #f7fdf9 11px);
       border: 2px dashed #2e7d32;
       border-radius: 16px;
-      padding: 16px 28px;
+      padding: 14px 24px;
       margin-bottom: 0px;
       box-shadow: 0 12px 30px rgba(46, 125, 50, 0.07);
       transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
       cursor: pointer;
       text-align: right;
       position: relative;
-      overflow: visible;
+      z-index: 5;
+      max-width: 90%;
 
       @media(max-width: 959px) {
         margin-inline: auto;
@@ -936,8 +1519,11 @@ export class RegisterDialogComponent {
       flex: 0.9;
       position: relative;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 16px;
+      width: 100%;
     }
 
     .machine-glow-bg {
@@ -1298,27 +1884,151 @@ export class RegisterDialogComponent {
 })
 export class HomeComponent implements OnInit, OnDestroy {
   private dialog = inject(MatDialog);
+  private http = inject(HttpClient);
   
+  announcements = signal<any[]>([]);
+  appQrCodeUrl = signal<string>('');
+  showPopupModal = signal(true);
+  activePopupSlideIndex = signal(0);
+  activeTopSlideIndex = signal(0);
+  activeHeroBannerIndex = signal(0);
   activeMachineIndex = signal(0);
+
+  private heroBannerTimer: any;
   private machineInterval: any;
+  private topBannerInterval: any;
+  private popupBannerInterval: any;
 
   ngOnInit() {
+    this.generateAppQrCode();
+    this.fetchAnnouncements();
+    this.heroBannerTimer = setInterval(() => {
+      this.nextHeroBannerSlide();
+    }, 5000);
+
     this.machineInterval = setInterval(() => {
       this.activeMachineIndex.update(idx => (idx + 1) % 3);
     }, 4000);
   }
 
-  ngOnDestroy() {
-    if (this.machineInterval) {
-      clearInterval(this.machineInterval);
+  generateAppQrCode() {
+    QRCode.toDataURL('https://play.google.com/store/apps/details?id=kissanmadadgar.agrimech.gop.pk', {
+      margin: 1,
+      width: 240,
+      color: { dark: '#1b5e20', light: '#ffffff' }
+    }).then(url => {
+      this.appQrCodeUrl.set(url);
+    }).catch(err => {
+      console.warn('Failed to generate app QR code:', err);
+    });
+  }
+
+  fetchAnnouncements() {
+    this.http.get<any[]>(`${environment.apiUrl}/api/auth/android/dashboard-announcements`).subscribe({
+      next: (data) => {
+        if (data && Array.isArray(data)) {
+          const valid = data.filter(a => a.web_banner_url || a.webBannerUrl || a.app_banner_url || a.appBannerUrl);
+          this.announcements.set(valid);
+          if (valid.length > 0) {
+            this.startBannerIntervals();
+          }
+        }
+      },
+      error: (err) => {
+        console.warn('Dashboard announcements fetch warning:', err);
+      }
+    });
+  }
+
+  startBannerIntervals() {
+    if (this.announcements().length > 1) {
+      this.topBannerInterval = setInterval(() => {
+        this.nextTopSlide();
+      }, 5000);
+
+      this.popupBannerInterval = setInterval(() => {
+        this.nextPopupSlide();
+      }, 5000);
     }
   }
 
+  closePopupModal() {
+    this.showPopupModal.set(false);
+    if (this.popupBannerInterval) {
+      clearInterval(this.popupBannerInterval);
+    }
+  }
+
+  scrollToDownloadApp() {
+    this.closePopupModal();
+    const el = document.getElementById('download-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
+  nextTopSlide() {
+    const total = this.announcements().length;
+    if (total > 0) {
+      this.activeTopSlideIndex.update(idx => (idx + 1) % total);
+    }
+  }
+
+  prevTopSlide() {
+    const total = this.announcements().length;
+    if (total > 0) {
+      this.activeTopSlideIndex.update(idx => (idx - 1 + total) % total);
+    }
+  }
+
+  setTopSlide(index: number) {
+    this.activeTopSlideIndex.set(index);
+  }
+
+  nextPopupSlide() {
+    const total = this.announcements().length;
+    if (total > 0) {
+      this.activePopupSlideIndex.update(idx => (idx + 1) % total);
+    }
+  }
+
+  prevPopupSlide() {
+    const total = this.announcements().length;
+    if (total > 0) {
+      this.activePopupSlideIndex.update(idx => (idx - 1 + total) % total);
+    }
+  }
+
+  setPopupSlide(index: number) {
+    this.activePopupSlideIndex.set(index);
+  }
+
+  nextHeroBannerSlide() {
+    this.activeHeroBannerIndex.update(idx => (idx + 1) % 2);
+  }
+
+  prevHeroBannerSlide() {
+    this.activeHeroBannerIndex.update(idx => (idx - 1 + 2) % 2);
+  }
+
+  setHeroBannerSlide(index: number) {
+    this.activeHeroBannerIndex.set(index);
+  }
+
+  ngOnDestroy() {
+    if (this.heroBannerTimer) clearInterval(this.heroBannerTimer);
+    if (this.machineInterval) clearInterval(this.machineInterval);
+    if (this.topBannerInterval) clearInterval(this.topBannerInterval);
+    if (this.popupBannerInterval) clearInterval(this.popupBannerInterval);
+  }
+
   openRegisterDialog() {
-    this.dialog.open(RegisterDialogComponent, {
-      width: '460px',
+    this.dialog.open(MachineRegisterModalComponent, {
+      width: '92%',
+      maxWidth: '880px',
       direction: 'rtl',
-      panelClass: 'custom-dialog-container'
+      disableClose: true,
+      panelClass: 'centered-booking-dialog'
     });
   }
 }

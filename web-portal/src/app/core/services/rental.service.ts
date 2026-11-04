@@ -99,15 +99,38 @@ export class RentalService {
         });
     }
 
-    getAllRentals(page: number, size: number, search?: string, status?: string, fleetId?: number): Observable<any> {
+    getAllRentals(page: number, size: number, search?: string, status?: string, fleetId?: number, districtId?: number, districtName?: string): Observable<any> {
         let params: any = { page: page.toString(), size: size.toString() };
         if (search) params.search = search;
         if (status) params.status = status;
         if (fleetId) params.fleetId = fleetId.toString();
+        if (districtId) params.districtId = districtId.toString();
+        if (districtName) params.districtName = districtName;
         return this.http.get<any>(this.apiUrl, { params });
     }
 
     getRentalById(id: number): Observable<FleetRental> {
         return this.http.get<FleetRental>(`${this.apiUrl}/${id}`);
+    }
+
+    /** Booking stats; with filters, the figures follow the same filters as getAllRentals. */
+    getOverallRentalStats(filters?: { status?: string; districtId?: number; districtName?: string; search?: string }): Observable<any> {
+        const params: any = {};
+        if (filters?.status) params.status = filters.status;
+        if (filters?.districtId) params.districtId = filters.districtId.toString();
+        if (filters?.districtName) params.districtName = filters.districtName;
+        if (filters?.search) params.search = filters.search;
+        return this.http.get<any>(`${this.apiUrl}/stats`, { params });
+    }
+
+    getTopPerformers(days: number = 30, minSpeed: number = 2.0, maxSpeed: number = 8.0, limit: number = 10): Observable<any[]> {
+        return this.http.get<any[]>(`${this.apiUrl}/top-performers`, {
+            params: {
+                days: days.toString(),
+                minSpeed: minSpeed.toString(),
+                maxSpeed: maxSpeed.toString(),
+                limit: limit.toString()
+            }
+        });
     }
 }

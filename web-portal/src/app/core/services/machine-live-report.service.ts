@@ -25,6 +25,14 @@ export interface MachineLiveReportDto {
     farmerPhone: string;
     firmName?: string;
     totalHoursFromNow: number;
+    /** iot_devices.device_configuration (tracker configuration). */
+    deviceConfiguration?: string | null;
+    deviceModel?: string | null;
+    /** Defaults to "lithium_ion" on the server when not recorded. */
+    batteryType?: string | null;
+    /** Defaults to "3S" on the server when not recorded. */
+    batteryConfiguration?: string | null;
+    farmerDistrictName?: string | null;
 }
 
 @Injectable({

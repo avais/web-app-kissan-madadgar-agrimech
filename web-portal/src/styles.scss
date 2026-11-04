@@ -9,8 +9,8 @@ $theme: mat.define-theme((color: (theme-type: light,
         primary: mat.$green-palette,
         tertiary: mat.$orange-palette,
       ),
-      typography: (brand-family: 'Roboto',
-        plain-family: 'Roboto',
+      typography: (brand-family: 'Noto Sans Arabic',
+        plain-family: 'Noto Sans Arabic',
       ),
       density: (scale: 0,
       ),
@@ -35,8 +35,23 @@ html,
 body {
   height: 100%;
   margin: 0;
-  font-family: 'Roboto', "Helvetica Neue", sans-serif;
+  font-family: 'Noto Sans Arabic', 'Roboto', "Helvetica Neue", sans-serif;
   background-color: var(--bg-color);
+}
+
+button,
+input,
+select,
+textarea,
+optgroup,
+.mat-mdc-button-base,
+.mat-mdc-button,
+.mat-mdc-unelevated-button,
+.mat-mdc-raised-button,
+.mat-mdc-outlined-button,
+.mdc-button,
+.mdc-button__label {
+  font-family: 'Noto Sans Arabic', 'Roboto', sans-serif !important;
 }
 
 .bg-primary {
@@ -266,3 +281,20 @@ mat-card {
 .verification-page .mdc-notched-outline--notched .mdc-notched-outline__notch {
   min-width: 100px !important;
 }
+
+/* Centered Guest Auth Dialog & Booking Dialog Overlay Styles */
+.centered-guest-auth-dialog,
+.centered-booking-dialog {
+  .mat-mdc-dialog-container .mdc-dialog__surface {
+    border-radius: 20px !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.22) !important;
+  }
+  .mat-mdc-dialog-content {
+    overflow: hidden !important;
+    max-height: none !important;
+    padding: 0 !important;
+  }
+}
+

@@ -120,6 +120,18 @@ export const routes: Routes = [
                 loadComponent: () => import('./features/portal/farming-operation/farming-operation.component').then(m => m.FarmingOperationComponent)
             },
             {
+                path: 'machines/rental-dashboard',
+                loadComponent: () => import('./features/portal/rental-dashboard/rental-dashboard.component').then(m => m.RentalDashboardComponent)
+            },
+            {
+                path: 'machines/field-journey',
+                loadComponent: () => import('./features/portal/field-journey/field-journey.component').then(m => m.FieldJourneyComponent)
+            },
+            {
+                path: 'machines/otp-verification',
+                loadComponent: () => import('./features/portal/otp-verification/otp-verification.component').then(m => m.OtpVerificationComponent)
+            },
+            {
                 path: 'roles',
                 children: [
                     {
@@ -314,6 +326,18 @@ export const routes: Routes = [
                 path: 'my-machines',
                 loadComponent: () => import('./features/my-machines/my-machines.component').then(m => m.MyMachinesComponent),
                 canActivate: [authGuard]
+            },
+            {
+                path: 'privacy-policy',
+                loadComponent: () => import('./features/privacy-policy/privacy-policy.component').then(m => m.PrivacyPolicyComponent)
+            },
+            {
+                path: 'delete-account',
+                loadComponent: () => import('./features/delete-account/delete-account.component').then(m => m.DeleteAccountComponent)
+            },
+            {
+                path: 'delete-account-data',
+                loadComponent: () => import('./features/delete-account/delete-account.component').then(m => m.DeleteAccountComponent)
             }
         ]
     }

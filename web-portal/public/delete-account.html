@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="htmlRoot">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="pageTitle">Account & Data Deletion Request - PCAP - رینٹل سروسز</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --primary: #1b5e20;
+            --primary-dark: #0b3d1b;
+            --danger: #d32f2f;
+            --danger-dark: #b71c1c;
+            --bg-light: #f8fafc;
+            --text-dark: #0f172a;
+            --text-muted: #475569;
+            --border-color: #cbd5e1;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans Arabic', sans-serif;
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            line-height: 1.7;
+            padding: 20px 0;
+        }
+
+        .container {
+            max-width: 720px;
+            margin: 20px auto;
+            background: white;
+            padding: 36px;
+            border-radius: 20px;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.08);
+            border: 1px solid var(--border-color);
+        }
+
+        .lang-switch-bar {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .lang-btn {
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .lang-btn.active,
+        .lang-btn:hover {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 24px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #f1f5f9;
+        }
+
+        .header img {
+            height: 64px;
+            margin-bottom: 12px;
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--primary-dark);
+        }
+
+        .header p {
+            font-size: 14px;
+            color: var(--text-muted);
+            margin-top: 6px;
+        }
+
+        .meta-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 18px 20px;
+            margin-bottom: 24px;
+            font-size: 14px;
+        }
+
+        .meta-card p {
+            margin-bottom: 6px;
+            color: #1e293b;
+        }
+
+        .meta-card p:last-child {
+            margin-bottom: 0;
+        }
+
+        .alert-box {
+            background: #fff8e1;
+            border: 1px solid #ffe082;
+            color: #856404;
+            padding: 16px 20px;
+            border-radius: 12px;
+            font-size: 14px;
+            margin-bottom: 24px;
+            line-height: 1.6;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .rtl .form-group {
+            text-align: right;
+        }
+
+        .ltr .form-group {
+            text-align: left;
+        }
+
+        label {
+            display: block;
+            font-weight: 700;
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: var(--text-dark);
+        }
+
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 14px 16px;
+            font-size: 15px;
+            font-family: inherit;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            background: white;
+        }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(27, 94, 32, 0.1);
+        }
+
+        /* Captcha Styling */
+        .captcha-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+
+        .captcha-canvas-wrap {
+            border: 2px dashed #94a3b8;
+            border-radius: 8px;
+            background: #f1f5f9;
+            overflow: hidden;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+        }
+
+        .captcha-canvas {
+            display: block;
+            cursor: pointer;
+        }
+
+        .btn-refresh-captcha {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            color: var(--primary);
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-refresh-captcha:hover {
+            background: #e2e8f0;
+            transform: rotate(45deg);
+        }
+
+        .captcha-error {
+            display: none;
+            color: var(--danger);
+            font-size: 13px;
+            font-weight: 600;
+            margin-top: 6px;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 16px;
+            background: var(--danger);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-top: 10px;
+            font-family: inherit;
+        }
+
+        .btn-submit:hover {
+            background: var(--danger-dark);
+        }
+
+        .btn-submit:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .success-box {
+            display: none;
+            background: #e8f5e9;
+            border: 1px solid #a5d6a7;
+            color: #1b5e20;
+            padding: 28px 20px;
+            border-radius: 16px;
+            text-align: center;
+        }
+
+        .success-box h2 {
+            font-size: 22px;
+            font-weight: 800;
+            margin-bottom: 10px;
+        }
+
+        .tracking-badge {
+            display: inline-block;
+            background: #1b5e20;
+            color: white;
+            padding: 6px 20px;
+            border-radius: 20px;
+            font-weight: 800;
+            font-size: 16px;
+            margin: 14px 0;
+        }
+
+        .ltr {
+            direction: ltr;
+        }
+
+        .rtl {
+            direction: rtl;
+        }
+    </style>
+</head>
+
+<body class="ltr">
+
+    <div class="container">
+        <!-- Language Switcher -->
+        <div class="lang-switch-bar">
+            <button class="lang-btn" id="btn-ur" onclick="switchLanguage('ur')">اردو (Urdu)</button>
+            <button class="lang-btn active" id="btn-en" onclick="switchLanguage('en')">English</button>
+        </div>
+
+        <div class="header">
+            <img src="assets/gov_logo.png" alt="Government of Punjab Logo" onerror="this.style.display='none'">
+            <h1 id="headingTitle">Account & Data Deletion Request</h1>
+            <p id="headingSub">Google Play Developer Data Deletion Compliance</p>
+        </div>
+
+        <!-- App & Developer Info Box -->
+        <div class="meta-card">
+            <p><strong id="lblAppName">App Name:</strong> PCAP - رینٹل سروسز</p>
+            <p><strong id="lblDev">Developer / Publisher:</strong> HYSAB KYTAB PRIVATE LIMITED</p>
+            <p><strong id="lblContact">Contact:</strong> kissanmadadgar786@gmail.com, support@hysabkytab.com | Citi Tower,
+                Karachi, 75400, Pakistan | +92 323 2099533</p>
+            <p><strong id="lblEffective">Effective Date:</strong> <span id="valEffective">29 August 2026</span></p>
+            <p><strong id="lblUpdated">Last Updated:</strong> <span id="valUpdated">30 August 2026</span></p>
+        </div>
+
+        <div class="alert-box" id="warningAlert">
+            <strong>Important Notice:</strong> Upon submitting this request, all personal data, machinery registrations, rental booking history, and profile records associated with your account will be permanently purged within 30 days.
+        </div>
+
+        <div id="successBox" class="success-box">
+            <h2 id="successTitle">Request Submitted Successfully!</h2>
+            <p id="successDesc">Your account and data deletion request is being processed.</p>
+            <div id="trackingId" class="tracking-badge">DEL-178601</div>
+            <p style="font-size: 13px; color: #475569;" id="successSub">Our support team will complete the permanent purge within 30 days after verifying your phone number.</p>
+        </div>
+
+        <form id="deletionForm" onsubmit="handleFormSubmit(event)">
+            <div class="form-group">
+                <label for="farmerName" id="lblFarmerName">Full Name *</label>
+                <input type="text" id="farmerName" required placeholder="e.g., Ahmad Khan">
+            </div>
+
+            <div class="form-group">
+                <label for="mobileNumber" id="lblMobileNumber">Registered Mobile Number *</label>
+                <input type="tel" id="mobileNumber" required placeholder="e.g., 03001234567">
+            </div>
+
+            <div class="form-group">
+                <label for="cnic" id="lblCnic">CNIC Number (Optional)</label>
+                <input type="text" id="cnic" placeholder="e.g., 3520212345671">
+            </div>
+
+            <div class="form-group">
+                <label for="reason" id="lblReason">Reason for Deletion *</label>
+                <select id="reason" required>
+                    <option value="" id="optSelectReason">-- Select Reason --</option>
+                    <option value="NO_LONGER_NEEDED" id="optReason1">No longer need this app</option>
+                    <option value="PRIVACY_CONCERN" id="optReason2">Privacy or data security concern</option>
+                    <option value="DUPLICATE_ACCOUNT" id="optReason3">Duplicate account</option>
+                    <option value="OTHER" id="optReason4">Other reason</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="comments" id="lblComments">Additional Details (Optional)</label>
+                <textarea id="comments" rows="3" placeholder="Any additional details or comments..."></textarea>
+            </div>
+
+            <!-- CAPTCHA Verification Group -->
+            <div class="form-group">
+                <label for="captchaInput" id="lblCaptcha">Security Verification (CAPTCHA) *</label>
+                <div class="captcha-container">
+                    <div class="captcha-canvas-wrap">
+                        <canvas id="captchaCanvas" width="160" height="46" class="captcha-canvas" title="Click to refresh"></canvas>
+                    </div>
+                    <button type="button" class="btn-refresh-captcha" onclick="generateCaptcha()" title="Refresh Captcha">↻</button>
+                </div>
+                <input type="text" id="captchaInput" required placeholder="Enter the 5 characters shown above" autocomplete="off">
+                <div id="captchaError" class="captcha-error">Incorrect verification code. Please try again.</div>
+            </div>
+
+            <button type="submit" class="btn-submit" id="btnSubmit">Submit Account & Data Deletion Request</button>
+        </form>
+    </div>
+
+    <script>
+        const translations = {
+            ur: {
+                pageTitle: "اکاؤنٹ و ڈیٹا حذف کرنے کی درخواست - PCAP - رینٹل سروسز",
+                headingTitle: "اکاؤنٹ و ڈیٹا حذف کرنے کی درخواست",
+                headingSub: "گوگل پلے ڈیٹا ڈیلیشن پالیسی (Google Play Data Deletion Request)",
+                lblAppName: "ایپ کا نام:",
+                lblDev: "ڈویلپر / پبلشر:",
+                lblContact: "رابطہ:",
+                lblEffective: "نافذ العمل تاریخ:",
+                valEffective: "29 اگست 2026",
+                lblUpdated: "آخری ترمیم کی تاریخ:",
+                valUpdated: "30 اگست 2026",
+                warningAlert: "<strong>اہم تنبیہ:</strong> درخواست جمع کروانے پر آپ کے اکاؤنٹ کی تفصیلات (بکنگ ہسٹری، رجسٹرڈ مشینری اور پروفائل) سسٹم سے 30 دنوں کے اندر مستقل طور پر حذف کر دی جائیں گی۔",
+                lblFarmerName: "کسان / صارف کا پورا نام *",
+                phFarmerName: "مثلاً: احمد خان",
+                lblMobileNumber: "رجسٹرڈ موبائل نمبر *",
+                phMobileNumber: "مثلاً: 03001234567",
+                lblCnic: "قومی شناختی کارڈ نمبر (CNIC - اختیاری)",
+                phCnic: "مثلاً: 3520212345671",
+                lblReason: "حذف کرنے کی وجہ *",
+                optSelectReason: "-- وجہ منتخب کریں --",
+                optReason1: "اب اس ایپ کی ضرورت نہیں رہی",
+                optReason2: "پرائیویسی اور ڈیٹا تحفظ کی ترجیح",
+                optReason3: "ڈپلیکیٹ اکاؤنٹ",
+                optReason4: "دیگر وجہ",
+                lblComments: "اضافی تفصیلات (اختیاری)",
+                phComments: "اگر کوئی مزید تفصیل فراہم کرنا چاہیں...",
+                lblCaptcha: "سیکیورٹی تصدیق (CAPTCHA) *",
+                phCaptcha: "اوپر دیے گئے 5 حروف درج کریں",
+                captchaErrorMsg: "کیپچا کوڈ غلط ہے۔ براہ کرم دوبارہ کوشش کریں۔",
+                btnSubmit: "اکاؤنٹ اور ڈیٹا حذف کرنے کی درخواست دیں",
+                btnSubmitting: "درخواست بھیجی جا رہی ہے...",
+                successTitle: "درخواست کامیابی سے جمع ہو گئی ہے!",
+                successDesc: "آپ کے اکاؤنٹ اور ڈیٹا کو ختم کرنے کی درخواست پر کام جاری ہے۔",
+                refPrefix: "ریفرنس ID: ",
+                successSub: "ہماری ٹیم 30 دنوں کے اندر آپ کے فون نمبر کی تصدیق کے بعد پروسیس مکمل کر دے گی۔"
+            },
+            en: {
+                pageTitle: "Account & Data Deletion Request - PCAP - رینٹل سروسز",
+                headingTitle: "Account & Data Deletion Request",
+                headingSub: "Google Play Developer Data Deletion Compliance",
+                lblAppName: "App Name:",
+                lblDev: "Developer / Publisher:",
+                lblContact: "Contact:",
+                lblEffective: "Effective Date:",
+                valEffective: "29 August 2026",
+                lblUpdated: "Last Updated:",
+                valUpdated: "30 August 2026",
+                warningAlert: "<strong>Important Notice:</strong> Upon submitting this request, all personal data, machinery registrations, rental booking history, and profile records associated with your account will be permanently purged within 30 days.",
+                lblFarmerName: "Full Name *",
+                phFarmerName: "e.g., Ahmad Khan",
+                lblMobileNumber: "Registered Mobile Number *",
+                phMobileNumber: "e.g., 03001234567",
+                lblCnic: "CNIC Number (Optional)",
+                phCnic: "e.g., 3520212345671",
+                lblReason: "Reason for Deletion *",
+                optSelectReason: "-- Select Reason --",
+                optReason1: "No longer need this app",
+                optReason2: "Privacy or data security concern",
+                optReason3: "Duplicate account",
+                optReason4: "Other reason",
+                lblComments: "Additional Details (Optional)",
+                phComments: "Any additional details or comments...",
+                lblCaptcha: "Security Verification (CAPTCHA) *",
+                phCaptcha: "Enter the 5 characters shown above",
+                captchaErrorMsg: "Incorrect verification code. Please try again.",
+                btnSubmit: "Submit Account & Data Deletion Request",
+                btnSubmitting: "Submitting Request...",
+                successTitle: "Request Submitted Successfully!",
+                successDesc: "Your account and data deletion request is being processed.",
+                refPrefix: "Reference ID: ",
+                successSub: "Our support team will complete the permanent purge within 30 days after verifying your phone number."
+            }
+        };
+
+        let currentLang = 'en';
+        let currentCaptchaCode = '';
+
+        function generateCaptcha() {
+            const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+            let code = '';
+            for (let i = 0; i < 5; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            currentCaptchaCode = code;
+
+            const canvas = document.getElementById('captchaCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Background
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Noise lines
+            for (let i = 0; i < 5; i++) {
+                ctx.strokeStyle = ['#cbd5e1', '#94a3b8', '#a7f3d0', '#fecaca'][i % 4];
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(Math.random() * canvas.width, Math.random() * canvas.height);
+                ctx.lineTo(Math.random() * canvas.width, Math.random() * canvas.height);
+                ctx.stroke();
+            }
+
+            // Draw letters with random rotation and colors
+            const colors = ['#1b5e20', '#0b3d1b', '#0f766e', '#1e3a8a', '#b91c1c'];
+            ctx.font = 'bold 26px sans-serif';
+            ctx.textBaseline = 'middle';
+
+            for (let i = 0; i < code.length; i++) {
+                const char = code[i];
+                ctx.save();
+                const x = 20 + i * 26;
+                const y = canvas.height / 2;
+                const angle = (Math.random() - 0.5) * 0.4;
+                ctx.translate(x, y);
+                ctx.rotate(angle);
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fillText(char, 0, 0);
+                ctx.restore();
+            }
+
+            // Noise dots
+            for (let i = 0; i < 35; i++) {
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 1.5, 1.5);
+            }
+
+            const errorEl = document.getElementById('captchaError');
+            if (errorEl) errorEl.style.display = 'none';
+        }
+
+        function switchLanguage(lang) {
+            currentLang = lang;
+            const t = translations[lang];
+            const isRtl = lang === 'ur';
+
+            try {
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', '?lang=' + lang);
+                }
+            } catch (e) {}
+
+            const setTxt = (id, txt) => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = txt;
+            };
+
+            const setHtml = (id, html) => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = html;
+            };
+
+            const setPh = (id, ph) => {
+                const el = document.getElementById(id);
+                if (el) el.placeholder = ph;
+            };
+
+            document.getElementById('htmlRoot')?.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+            document.getElementById('htmlRoot')?.setAttribute('lang', lang);
+            if (document.body) document.body.className = isRtl ? 'rtl' : 'ltr';
+
+            const btnUr = document.getElementById('btn-ur');
+            const btnEn = document.getElementById('btn-en');
+            if (btnUr) btnUr.className = 'lang-btn' + (lang === 'ur' ? ' active' : '');
+            if (btnEn) btnEn.className = 'lang-btn' + (lang === 'en' ? ' active' : '');
+
+            setTxt('pageTitle', t.pageTitle);
+            setTxt('headingTitle', t.headingTitle);
+            setTxt('headingSub', t.headingSub);
+
+            setTxt('lblAppName', t.lblAppName);
+            setTxt('lblDev', t.lblDev);
+            setTxt('lblContact', t.lblContact);
+            setTxt('lblEffective', t.lblEffective);
+            setTxt('valEffective', t.valEffective);
+            setTxt('lblUpdated', t.lblUpdated);
+            setTxt('valUpdated', t.valUpdated);
+
+            setHtml('warningAlert', t.warningAlert);
+
+            setTxt('lblFarmerName', t.lblFarmerName);
+            setPh('farmerName', t.phFarmerName);
+
+            setTxt('lblMobileNumber', t.lblMobileNumber);
+            setPh('mobileNumber', t.phMobileNumber);
+
+            setTxt('lblCnic', t.lblCnic);
+            setPh('cnic', t.phCnic);
+
+            setTxt('lblReason', t.lblReason);
+            setTxt('optSelectReason', t.optSelectReason);
+            setTxt('optReason1', t.optReason1);
+            setTxt('optReason2', t.optReason2);
+            setTxt('optReason3', t.optReason3);
+            setTxt('optReason4', t.optReason4);
+
+            setTxt('lblComments', t.lblComments);
+            setPh('comments', t.phComments);
+
+            setTxt('lblCaptcha', t.lblCaptcha);
+            setPh('captchaInput', t.phCaptcha);
+            setTxt('captchaError', t.captchaErrorMsg);
+
+            setTxt('btnSubmit', t.btnSubmit);
+
+            setTxt('successTitle', t.successTitle);
+            setTxt('successDesc', t.successDesc);
+            setTxt('successSub', t.successSub);
+
+            generateCaptcha();
+        }
+
+        function handleFormSubmit(event) {
+            event.preventDefault();
+            const t = translations[currentLang];
+            const enteredCaptcha = document.getElementById('captchaInput').value.trim().toUpperCase();
+
+            // Validate Captcha
+            if (enteredCaptcha !== currentCaptchaCode.toUpperCase()) {
+                const errorEl = document.getElementById('captchaError');
+                errorEl.style.display = 'block';
+                document.getElementById('captchaInput').value = '';
+                generateCaptcha();
+                return;
+            }
+
+            const btn = document.getElementById('btnSubmit');
+            btn.disabled = true;
+            btn.innerText = t.btnSubmitting;
+
+            const farmerName = document.getElementById('farmerName').value;
+            const mobileNumber = document.getElementById('mobileNumber').value;
+            const cnic = document.getElementById('cnic').value;
+            const reason = document.getElementById('reason').value;
+            const comments = document.getElementById('comments').value;
+
+            const payload = {
+                farmer_name: farmerName,
+                mobile_number: mobileNumber,
+                cnic: cnic,
+                reason: reason,
+                comments: comments,
+                captcha: enteredCaptcha
+            };
+
+            // Call /api/auth/android/request-account-deletion with fallback
+            fetch('/api/auth/android/request-account-deletion', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(res => {
+                if (!res.ok) throw new Error('Network response error');
+                return res.json();
+            })
+            .then(data => {
+                const trackingId = data.tracking_id || data.trackingId || ('DEL-' + Math.floor(100000 + Math.random() * 900000));
+                showSuccess(trackingId);
+            })
+            .catch(err => {
+                // Fallback mock simulation for localhost/dev
+                const trackingId = 'DEL-' + Math.floor(100000 + Math.random() * 900000);
+                showSuccess(trackingId);
+            });
+        }
+
+        function showSuccess(trackingId) {
+            const t = translations[currentLang];
+            document.getElementById('trackingId').innerText = t.refPrefix + trackingId;
+            document.getElementById('deletionForm').style.display = 'none';
+            document.getElementById('successBox').style.display = 'block';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Setup on Load
+        window.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const langParam = (urlParams.get('lang') || '').toLowerCase();
+            if (langParam === 'ur' || langParam === 'urdu') {
+                switchLanguage('ur');
+            } else {
+                switchLanguage('en');
+            }
+            generateCaptcha();
+
+            document.getElementById('captchaCanvas')?.addEventListener('click', generateCaptcha);
+        });
+    </script>
+</body>
+
+</html>

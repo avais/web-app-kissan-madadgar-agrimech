@@ -22,12 +22,45 @@ export class AuthService {
     constructor() {
         const token = localStorage.getItem('clean_air_token');
         if (token) {
-            this._isLoggedIn.set(true);
-            const name = localStorage.getItem('user_name');
-            const role = localStorage.getItem('user_role');
-            if (name && role) {
-                this._currentUser.set({ name, role });
+            if (this.isTokenExpired(token)) {
+                this.logout();
+            } else {
+                this._isLoggedIn.set(true);
+                const name = localStorage.getItem('user_name');
+                const role = localStorage.getItem('user_role');
+                if (name && role) {
+                    this._currentUser.set({ name, role });
+                }
             }
+        }
+    }
+
+    isTokenExpired(token?: string | null): boolean {
+        const t = token ?? localStorage.getItem('clean_air_token');
+        if (!t) return true;
+
+        try {
+            const parts = t.split('.');
+            if (parts.length !== 3) return true;
+
+            const base64Url = parts[1];
+            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+            const jsonPayload = decodeURIComponent(
+                atob(base64)
+                    .split('')
+                    .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                    .join('')
+            );
+            const payload = JSON.parse(jsonPayload);
+
+            if (!payload || typeof payload.exp !== 'number') {
+                return false;
+            }
+
+            const currentTime = Math.floor(Date.now() / 1000);
+            return payload.exp < currentTime;
+        } catch (e) {
+            return true;
         }
     }
 
@@ -93,7 +126,29 @@ export class AuthService {
         this._isLoggedIn.set(false);
         this._currentUser.set(null);
         localStorage.clear();
-        this.router.navigate(['/login']);
+        if (this.router && this.router.url !== '/login') {
+            this.router.navigate(['/login']);
+        }
+    }
+
+    sendOtp(phone: string): Observable<any> {
+        return this.http.post<any>(`${environment.apiUrl}/api/auth/android/otp/send`, { phone });
+    }
+
+    verifyOtp(phone: string, code: string): Observable<any> {
+        return this.http.post<any>(`${environment.apiUrl}/api/auth/android/otp/verify`, { phone, code }).pipe(
+            tap(response => {
+                if (response && response.token) {
+                    this._isLoggedIn.set(true);
+                    localStorage.setItem('clean_air_token', response.token);
+                    const name = response.firstName || response.username || response.phone || 'کاشتکار';
+                    const role = (response.roles && response.roles.length > 0) ? response.roles[0] : 'ROLE_FARMER';
+                    localStorage.setItem('user_name', name);
+                    localStorage.setItem('user_role', role);
+                    this._currentUser.set({ name, role });
+                }
+            })
+        );
     }
 
     hasFeature(route: string): boolean {

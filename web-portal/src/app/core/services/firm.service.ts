@@ -11,9 +11,10 @@ import { PaginatedResponse } from '../models/pagination.model';
 export class FirmService {
     private http = inject(HttpClient);
     private apiUrl = `${environment.apiUrl}/api/firms`;
+    private publicApiUrl = `${environment.apiUrl}/api/public/firms`;
 
-    getFirms(page: number = 0, size: number = 10, query?: string): Observable<PaginatedResponse<Firm>> {
-        let url = `${this.apiUrl}?page=${page}&size=${size}`;
+    getFirms(page: number = 0, size: number = 50, query?: string): Observable<PaginatedResponse<Firm>> {
+        let url = `${this.publicApiUrl}?page=${page}&size=${size}`;
         if (query) {
             url += `&name=${encodeURIComponent(query)}`;
         }
@@ -21,7 +22,7 @@ export class FirmService {
     }
 
     getFirmsList(): Observable<Firm[]> {
-        return this.http.get<Firm[]>(`${this.apiUrl}/list`);
+        return this.http.get<Firm[]>(`${this.publicApiUrl}/list`);
     }
 
     getFirmById(id: number): Observable<Firm> {

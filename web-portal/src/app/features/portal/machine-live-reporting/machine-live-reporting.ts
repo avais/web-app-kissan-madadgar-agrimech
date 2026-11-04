@@ -20,6 +20,7 @@ import { MachineLiveReportService, MachineLiveReportDto } from '../../../core/se
 import { FirmService } from '../../../core/services/firm.service';
 import { Firm } from '../../../core/models/firm.model';
 import { MapJourneyDialogComponent } from '../../imei-verification/map-journey/map-journey-dialog.component';
+import { FieldJourneyDialogComponent } from './field-journey-dialog/field-journey-dialog.component';
 
 @Component({
   selector: 'app-machine-live-reporting',
@@ -331,6 +332,10 @@ import { MapJourneyDialogComponent } from '../../imei-verification/map-journey/m
               <span class="val">{{item.firmName || 'N/A'}}</span>
             </div>
             <div class="detail-row">
+              <span class="lbl">District</span>
+              <span class="val">{{item.farmerDistrictName || 'N/A'}}</span>
+            </div>
+            <div class="detail-row">
               <span class="lbl">GPS Date</span>
               <span class="val">{{item.lastRecordTimeStamp ? (item.lastRecordTimeStamp | date:'medium') : 'N/A'}}</span>
             </div>
@@ -345,6 +350,22 @@ import { MapJourneyDialogComponent } from '../../imei-verification/map-journey/m
             <div class="detail-row">
               <span class="lbl">Coordinates</span>
               <span class="val">{{item.latitude != null ? (item.latitude | number:'1.6-6') + ', ' + (item.longitude | number:'1.6-6') : 'N/A'}}</span>
+            </div>
+            <div class="detail-row">
+              <span class="lbl">Device Model</span>
+              <span class="val">{{item.deviceModel || 'N/A'}}</span>
+            </div>
+            <div class="detail-row">
+              <span class="lbl">Tracker Config</span>
+              <span class="val">{{item.deviceConfiguration || 'N/A'}}</span>
+            </div>
+            <div class="detail-row">
+              <span class="lbl">Battery Type</span>
+              <span class="val">{{item.batteryType || 'N/A'}}</span>
+            </div>
+            <div class="detail-row">
+              <span class="lbl">Battery Config</span>
+              <span class="val">{{item.batteryConfiguration || 'N/A'}}</span>
             </div>
           </div>
           
@@ -901,11 +922,14 @@ export class MachineLiveReportingComponent implements OnInit {
   }
 
   openJourneyDialog(item: MachineLiveReportDto) {
-    this.dialog.open(MapJourneyDialogComponent, {
+    this.dialog.open(FieldJourneyDialogComponent, {
       data: {
         imei: item.imei,
         farmerName: item.farmerName?.trim() || undefined,
-        cnic: item.cnic?.trim() || undefined
+        cnic: item.cnic?.trim() || undefined,
+        district: item.resolvedAddress || item.currentLocationAddress || undefined,
+        deviceModel: item.deviceModel?.trim() || undefined,
+        batteryConfiguration: item.batteryConfiguration?.trim() || undefined
       },
       width: '100vw',
       maxWidth: '100vw',

@@ -182,6 +182,6 @@ export class MachineryService {
     }
 
     getPublicDistricts(): Observable<any[]> {
-        return this.http.get<any[]>(`${environment.apiUrl}/api/android/districts`);
+        return this.http.get<any[]>(`${environment.apiUrl}/api/auth/android/districts`);
     }
 }

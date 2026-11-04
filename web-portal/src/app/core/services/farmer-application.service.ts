@@ -87,6 +87,9 @@ export interface PagedResponse<T> {
 
 export interface CnicExistsResponse {
     exists: boolean;
+    cnicExists?: boolean;
+    phoneExists?: boolean;
+    message?: string;
 }
 
 @Injectable({
@@ -100,8 +103,11 @@ export class FarmerApplicationService {
         return this.http.post(`${this.apiUrl}/register`, payload);
     }
 
-    checkCnicExists(cnic: string): Observable<CnicExistsResponse> {
-        const params = new HttpParams().set('cnic', cnic);
+    checkCnicExists(cnic: string, phone?: string): Observable<CnicExistsResponse> {
+        let params = new HttpParams().set('cnic', cnic);
+        if (phone) {
+            params = params.set('phone', phone);
+        }
         return this.http.get<CnicExistsResponse>(`${this.apiUrl}/exists-by-cnic`, { params });
     }
 

@@ -224,9 +224,9 @@ export interface MapJourneyData {
                         <button class="mult-btn" [class.active]="playbackSpeed() === 10" (click)="changeSpeed(10)">10x</button>
                     </div>
 
-                    <!-- Current Time display -->
+                    <!-- Current Time display (with date and time near speed) -->
                     <span class="time-indicator" *ngIf="currentTelemetry()?.timestamp">
-                        {{ currentTelemetry()?.timestamp | date:'h:mm:ss a' }}
+                        {{ currentTelemetry()?.timestamp | date:'dd MMM yyyy, h:mm:ss a' }}
                     </span>
 
                     <span class="speed-indicator">Speed: {{ currentSpeedKmh() | number:'1.0-0' }} km/h</span>
@@ -235,14 +235,14 @@ export interface MapJourneyData {
                 </div>
                 <!-- Timeline Scrub Slider -->
                 <div class="scrub-slider-wrapper">
-                    <span class="slider-time start">{{ (journeyData()[0]?.timestamp | date:'h:mm:ss a') || 'Start' }}</span>
+                    <span class="slider-time start">{{ (journeyData()[0]?.timestamp | date:'dd MMM yyyy, h:mm:ss a') || 'Start' }}</span>
                     <div class="scrub-slider-container">
                       <input type="range" class="timeline-slider"
                              [min]="0" [max]="journeyData().length - 1"
                              [value]="currentPointIndex()"
                              (input)="onTimelineScrub($event)"/>
                     </div>
-                    <span class="slider-time end">{{ (journeyData()[journeyData().length - 1]?.timestamp | date:'h:mm:ss a') || 'End' }}</span>
+                    <span class="slider-time end">{{ (journeyData()[journeyData().length - 1]?.timestamp | date:'dd MMM yyyy, h:mm:ss a') || 'End' }}</span>
                 </div>
             </div>
         </div>
@@ -500,7 +500,7 @@ export interface MapJourneyData {
         padding: 16px; background: rgba(0,0,0,0.18); border-top: 1px solid rgba(255,255,255,0.06);
         border-radius: 0 0 16px 16px; display: flex; flex-direction: column; gap: 12px;
         .playback-controls {
-          display: flex; align-items: center; justify-content: space-between; gap: 12px;
+          display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
           .play-btn { background: #10b981; color: white; width: 34px; height: 34px; line-height: 34px; &:hover { background: #059669; } }
           
           .speed-multipliers {
@@ -513,7 +513,7 @@ export interface MapJourneyData {
             }
           }
 
-          .time-indicator { color: #cbd5e1; font-family: 'JetBrains Mono'; font-size: 11px; font-weight: 700; }
+          .time-indicator { color: #cbd5e1; font-family: 'JetBrains Mono'; font-size: 11px; font-weight: 700; white-space: nowrap; }
           span { font-size: 11px; font-weight: 700; font-family: 'JetBrains Mono'; }
           .speed-indicator { color: #38bdf8; }
           .dist-indicator { color: #f59e0b; }
@@ -1014,7 +1014,7 @@ export class MapJourneyDialogComponent implements OnInit {
           attribution: '&copy; Google Maps'
       });
       
-      this.satelliteLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { 
+      this.satelliteLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { 
           maxZoom: 20,
           subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
           attribution: '&copy; Google Maps'
