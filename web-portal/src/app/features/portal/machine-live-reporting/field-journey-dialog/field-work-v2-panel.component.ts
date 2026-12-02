@@ -278,7 +278,7 @@ export class FieldWorkV2PanelComponent {
       case 'UNVERIFIED': return 'The position jumped at road speed for much of the work, so the area could not be measured. Not counted.';
       case 'SUSPICIOUS': return this.detail()?.analysis.suspiciousReason || 'Seeder off most of the time and movement at walking pace. Not counted.';
       case 'NO_DATA': return 'Not enough usable GPS points in the session window.';
-      case 'NOT_VERIFIABLE': return 'Only a phone track (or no track) exists for this session.';
+      case 'NOT_VERIFIABLE': return 'Only an operator device track (or no track) exists for this session.';
       default: return '';
     }
   });

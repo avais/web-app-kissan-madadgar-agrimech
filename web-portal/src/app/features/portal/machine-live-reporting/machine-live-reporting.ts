@@ -305,9 +305,11 @@ import { FieldJourneyDialogComponent } from './field-journey-dialog/field-journe
               </div>
             </div>
             <div class="header-actions">
+              <!-- Journey hidden for now (2026-11-16): it downloads a whole day of GPS points, too costly.
               <button mat-flat-button color="accent" class="journey-btn-small" (click)="openJourneyDialog(item)" [disabled]="!item.lastRecordTimeStamp">
                 <mat-icon>route</mat-icon> Journey
               </button>
+              -->
               <button mat-stroked-button class="map-btn-small" (click)="openGoogleMap(item.latitude, item.longitude)" [disabled]="!item.latitude">
                 <mat-icon>map</mat-icon> View Map
               </button>

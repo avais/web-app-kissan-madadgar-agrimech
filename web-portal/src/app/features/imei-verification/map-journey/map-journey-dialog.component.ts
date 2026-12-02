@@ -187,7 +187,8 @@ export interface MapJourneyData {
                     <div class="step-circle"><mat-icon>photo_camera</mat-icon></div>
                     <div class="step-info">
                         <div class="step-title">Farmer Start Pic</div>
-                        <div class="step-time">{{ formatDateTime(data.rental?.startPictureCreatedDateTime) }}</div>
+                        <div class="step-time" title="When the photo was taken">{{ formatDateTime(photoTakenAt('start')) }}</div>
+                        <div class="step-uploaded" *ngIf="uploadedLater('start') as up">Uploaded {{ up }}</div>
                         <div class="step-media-box" *ngIf="data.rental?.startPictureUrl">
                             <img [src]="data.rental?.startPictureUrl" class="step-thumb" (click)="viewImageFullScreen(data.rental?.startPictureUrl)"/>
                             <button mat-icon-button class="plot-loc-btn" (click)="plotStartPictureLocation()"><mat-icon>place</mat-icon></button>
@@ -200,7 +201,8 @@ export interface MapJourneyData {
                     <div class="step-circle"><mat-icon>task_alt</mat-icon></div>
                     <div class="step-info">
                         <div class="step-title">Completed</div>
-                        <div class="step-time">{{ formatDateTime(data.rental?.endPictureCreatedDateTime) }}</div>
+                        <div class="step-time" title="When the photo was taken">{{ formatDateTime(photoTakenAt('end')) }}</div>
+                        <div class="step-uploaded" *ngIf="uploadedLater('end') as up">Uploaded {{ up }}</div>
                         <div class="step-media-box" *ngIf="data.rental?.endPictureUrl">
                             <img [src]="data.rental?.endPictureUrl" class="step-thumb" (click)="viewImageFullScreen(data.rental?.endPictureUrl)"/>
                             <button mat-icon-button class="plot-loc-btn red-btn" (click)="plotEndPictureLocation()"><mat-icon>place</mat-icon></button>
@@ -454,6 +456,7 @@ export interface MapJourneyData {
           display: flex; flex-direction: column; gap: 2px; flex: 1;
           .step-title { font-size: 12px; font-weight: 800; color: #f1f5f9; }
           .step-time { font-size: 10px; font-weight: 600; color: #38bdf8; font-family: 'JetBrains Mono'; }
+          .step-uploaded { font-size: 9.5px; font-weight: 600; color: #94a3b8; margin-top: 2px; }
           .step-desc { font-size: 10px; color: #94a3b8; line-height: 1.3; }
           .step-desc-address {
             font-size: 10px; color: #38bdf8; margin-top: 4px; display: flex; align-items: center; gap: 4px;
@@ -1347,6 +1350,44 @@ export class MapJourneyDialogComponent implements OnInit {
   isStepActive(step: string): boolean {
     if (!this.data.rental || !this.data.rental.status) return false;
     return this.data.rental.status === step;
+  }
+
+  /**
+   * When the start / end photo was TAKEN. The server sends it (phone capture time when believable, else
+   * upload time); an older server or a list row without it falls back to reading the photo's own data,
+   * then to the upload time. Photos sent later from a phone without network all arrive together, so the
+   * upload time alone can be hours after the work (2026-11-17: both photos showed the same upload time).
+   */
+  photoTakenAt(which: 'start' | 'end'): string | null {
+    const r: any = this.data?.rental;
+    if (!r) return null;
+    const sent = r[`${which}PictureTakenAt`];
+    if (sent) return sent;
+    const server: string | undefined = r[`${which}PictureCreatedDateTime`];
+    const serverMs = server ? Date.parse(/([zZ]|[+-]\d\d:?\d\d)$/.test(server) ? server : `${server}+05:00`) : NaN;
+    try {
+      const raw = r[`${which}PictureMetaData`];
+      const stamp = Number((typeof raw === 'string' ? JSON.parse(raw) : raw)?.timestamp);
+      if (stamp > 0) {
+        const capture = stamp < 1e11 ? stamp * 1000 : stamp;
+        const believable = new Date(capture).getUTCFullYear() >= 2024
+          && (isNaN(serverMs) || (capture - serverMs <= 72 * 3600e3 && serverMs - capture <= 30 * 86400e3));
+        if (believable) {
+          // Pakistan wall-clock time without a zone, the same form as the server's other times
+          return new Date(capture + 5 * 3600e3).toISOString().slice(0, 19);
+        }
+      }
+    } catch { /* unreadable photo data: use the upload time */ }
+    return server ?? null;
+  }
+
+  /** The upload time, shown under the photo time only when the photo reached the server 10+ minutes later. */
+  uploadedLater(which: 'start' | 'end'): string | null {
+    const server: string | undefined = (this.data?.rental as any)?.[`${which}PictureCreatedDateTime`];
+    const taken = this.photoTakenAt(which);
+    if (!server || !taken || server === taken) return null;
+    const diff = new Date(server).getTime() - new Date(taken).getTime();
+    return diff >= 10 * 60e3 ? this.formatDateTime(server) : null;
   }
 
   formatDateTime(dateStr: any, state?: string): string {

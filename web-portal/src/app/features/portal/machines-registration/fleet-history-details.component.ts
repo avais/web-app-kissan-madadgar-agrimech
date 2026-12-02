@@ -70,7 +70,7 @@ interface FleetHistory {
           </div>
           <div class="stat-info">
             <span class="stat-label">Total Services</span>
-            <h3 class="stat-value">{{ totalBookings() }}</h3>
+            <h3 class="stat-value">{{ totalBookings() | number:'1.0-0' }}</h3>
           </div>
         </div>
 
@@ -79,7 +79,7 @@ interface FleetHistory {
             <mat-icon>grass</mat-icon>
           </div>
           <div class="stat-info">
-            <span class="stat-label">Total Cultivated</span>
+            <span class="stat-label" title="Acres requested on this machine's bookings">Requested Acres</span>
             <h3 class="stat-value">{{ totalAcres() | number:'1.1-1' }} <span class="unit">Acres</span></h3>
           </div>
         </div>
@@ -89,7 +89,7 @@ interface FleetHistory {
             <mat-icon>schedule</mat-icon>
           </div>
           <div class="stat-info">
-            <span class="stat-label">Hours Logged</span>
+            <span class="stat-label" title="Hours requested on this machine's bookings">Hours Requested</span>
             <h3 class="stat-value">{{ totalHours() | number:'1.1-1' }} <span class="unit">Hrs</span></h3>
           </div>
         </div>
@@ -100,7 +100,7 @@ interface FleetHistory {
           </div>
           <div class="stat-info">
             <span class="stat-label">Completed Services</span>
-            <h3 class="stat-value">{{ completedRentals() }}</h3>
+            <h3 class="stat-value">{{ completedRentals() | number:'1.0-0' }}</h3>
           </div>
         </div>
       </div>
@@ -175,7 +175,7 @@ interface FleetHistory {
               <button class="tab-pill" [class.active]="activeTab() === 'rentals'" (click)="activeTab.set('rentals')">
                 <mat-icon class="pill-icon">agriculture</mat-icon>
                 <span>Rental Services</span>
-                <span class="count-badge" *ngIf="rentals().length > 0">{{ rentals().length }}</span>
+                <span class="count-badge" *ngIf="totalBookings() > 0">{{ totalBookings() | number:'1.0-0' }}</span>
               </button>
             </div>
           </header>
@@ -228,6 +228,17 @@ interface FleetHistory {
 
           <!-- Tab Content: Rental Services -->
           <ng-container *ngIf="activeTab() === 'rentals'">
+            <!-- The full booking view (actual acres, photos, subsidy, GNSS evidence) lives in Booking Requests -->
+            <div class="rentals-open-all" *ngIf="totalBookings() > 0">
+              <div class="roa-text">
+                <b>{{ totalBookings() | number:'1.0-0' }}</b> bookings on this machine
+                <span *ngIf="totalRentalPages() > 1"> · page {{ rentalPage() + 1 }} of {{ totalRentalPages() }}</span>
+              </div>
+              <a class="roa-btn" [routerLink]="['/portal/machines/farming']" [queryParams]="{ fleet: fleet()?.id, from: 'machine' }">
+                <mat-icon>open_in_new</mat-icon>
+                <span>Open all in Booking Requests</span>
+              </a>
+            </div>
             <div class="rentals-grid" *ngIf="rentals().length > 0; else emptyRentals">
               <div class="rental-booking-card" *ngFor="let item of rentals()">
                 <!-- Card Header (ID & Status) -->
@@ -345,12 +356,31 @@ interface FleetHistory {
                     <mat-icon class="gps-icon">gps_fixed</mat-icon>
                     <span>{{ item.latitude }}, {{ item.longitude }}</span>
                   </div>
-                  <button mat-flat-button class="view-telemetry-btn" (click)="openJourneyDialog(item)">
-                    <mat-icon>map</mat-icon>
-                    <span>View Rental Service</span>
-                  </button>
+                  <div class="card-btns">
+                    <a class="open-booking-btn" [routerLink]="['/portal/machines/farming']"
+                       [queryParams]="{ booking: item.id, from: 'machine' }"
+                       title="Open this booking in Booking Requests (actual acres, photos, subsidy)">
+                      <mat-icon>open_in_new</mat-icon>
+                      <span>Open Booking</span>
+                    </a>
+                    <button mat-flat-button class="view-telemetry-btn" (click)="openJourneyDialog(item)">
+                      <mat-icon>map</mat-icon>
+                      <span>View Rental Service</span>
+                    </button>
+                  </div>
                 </div>
               </div>
+            </div>
+
+            <!-- every booking, a page at a time (was: only the first 100) -->
+            <div class="rentals-pager" *ngIf="totalRentalPages() > 1">
+              <button type="button" class="pg-btn" [disabled]="rentalPage() === 0" (click)="goToRentalPage(rentalPage() - 1)">
+                <mat-icon>chevron_left</mat-icon> Previous
+              </button>
+              <span class="pg-info">Page {{ rentalPage() + 1 }} of {{ totalRentalPages() }}</span>
+              <button type="button" class="pg-btn" [disabled]="rentalPage() + 1 >= totalRentalPages()" (click)="goToRentalPage(rentalPage() + 1)">
+                Next <mat-icon>chevron_right</mat-icon>
+              </button>
             </div>
             <ng-template #emptyRentals>
               <div class="empty-timeline">
@@ -1175,6 +1205,44 @@ interface FleetHistory {
           box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
         }
       }
+      .card-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+      .open-booking-btn {
+        display: inline-flex; align-items: center; gap: 5px;
+        height: 32px; padding: 0 12px; border-radius: 8px;
+        font-size: 12px; font-weight: 700; text-decoration: none;
+        color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0;
+        transition: all 0.2s;
+        mat-icon { font-size: 16px; width: 16px; height: 16px; }
+        &:hover { background: #d1fae5; }
+      }
+    }
+
+    /* Rental Services: header strip with the real total and the link to Booking Requests */
+    .rentals-open-all {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 14px; padding: 10px 14px;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;
+      .roa-text { font-size: 13px; color: #475569; font-weight: 600; b { color: #0f172a; font-weight: 800; } }
+      .roa-btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 8px 14px; border-radius: 10px; text-decoration: none;
+        background: #059669; color: #ffffff; font-size: 12px; font-weight: 700;
+        box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25); transition: all 0.2s;
+        mat-icon { font-size: 16px; width: 16px; height: 16px; }
+        &:hover { background: #047857; transform: translateY(-1px); }
+      }
+    }
+    .rentals-pager {
+      display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px;
+      .pg-info { font-size: 13px; font-weight: 700; color: #475569; }
+      .pg-btn {
+        display: inline-flex; align-items: center; gap: 2px;
+        padding: 6px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff;
+        font-size: 12px; font-weight: 700; color: #334155; cursor: pointer;
+        mat-icon { font-size: 18px; width: 18px; height: 18px; }
+        &:hover:not(:disabled) { background: #f1f5f9; }
+        &:disabled { color: #cbd5e1; cursor: not-allowed; }
+      }
     }
 
     .status-badge {
@@ -1211,19 +1279,19 @@ export class FleetHistoryDetailsComponent implements OnInit {
   isLoading = signal(false);
   activeTab = signal<'logs' | 'rentals'>('rentals');
 
-  totalBookings = computed(() => this.rentals().length);
+  /** Totals of ALL this machine's bookings (stats API with fleetId), not of the page on screen. */
+  totalBookings = signal(0);
+  totalAcres = signal(0);
+  totalHours = signal(0);
+  /** COMPLETED + COMPLETED_APPROVED (as Booking Requests counts them). */
+  completedRentals = signal(0);
 
-  totalAcres = computed(() => {
-    return this.rentals().reduce((acc, r) => acc + (r.acres || 0), 0);
-  });
-
-  totalHours = computed(() => {
-    return this.rentals().reduce((acc, r) => acc + (r.numberOfHours || 0), 0);
-  });
-
-  completedRentals = computed(() => {
-    return this.rentals().filter(r => r.status === 'COMPLETED').length;
-  });
+  /** Rental Services tab: server-side pages. */
+  readonly rentalPageSize = 12;
+  rentalPage = signal(0);
+  rentalTotal = signal(0);
+  totalRentalPages = computed(() => Math.max(1, Math.ceil(this.rentalTotal() / this.rentalPageSize)));
+  private fleetId: number | null = null;
 
   ngOnInit() {
     this.loadProjects();
@@ -1274,14 +1342,37 @@ export class FleetHistoryDetailsComponent implements OnInit {
   }
 
   loadRentals(id: number) {
-    this.rentalService.getAllRentals(0, 100, undefined, undefined, id)
+    this.fleetId = id;
+    this.loadMachineStats(id);
+    this.goToRentalPage(0);
+  }
+
+  /** Header tiles: every booking of the machine, the same figures Booking Requests shows for it. */
+  private loadMachineStats(id: number) {
+    this.rentalService.getOverallRentalStats({ fleetId: id }).subscribe({
+      next: (s) => {
+        if (!s) return;
+        this.totalBookings.set(Number(s.totalBookings) || 0);
+        this.totalAcres.set(Number(s.totalAcres) || 0);
+        this.totalHours.set(Number(s.totalHours) || 0);
+        this.completedRentals.set(Number(s.subsidyFinished) || 0);
+      },
+      error: (err) => console.error('Failed to load booking totals for fleet', id, err)
+    });
+  }
+
+  goToRentalPage(page: number) {
+    if (this.fleetId === null || page < 0) return;
+    const id = this.fleetId;
+    this.rentalService.getAllRentals(page, this.rentalPageSize, undefined, undefined, id)
       .subscribe({
         next: (res) => {
-          if (res && res.content) {
-            this.rentals.set(res.content);
-          } else {
-            this.rentals.set([]);
-          }
+          this.rentalPage.set(page);
+          this.rentals.set(res?.content ?? []);
+          const total = Number(res?.totalElements ?? res?.content?.length ?? 0);
+          this.rentalTotal.set(total);
+          // until the stats answer, the list total stands in for the count
+          if (this.totalBookings() === 0 && total > 0) this.totalBookings.set(total);
         },
         error: (err) => {
           console.error('Failed to load rentals for fleet', id, err);

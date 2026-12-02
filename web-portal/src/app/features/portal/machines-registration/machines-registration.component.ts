@@ -85,111 +85,100 @@ import { finalize } from 'rxjs';
         </div>
       </mat-card>
 
-      <!-- Data Table Card -->
-      <mat-card class="table-card">
-        <table mat-table [dataSource]="filteredFleets()">
-          
-          <ng-container matColumnDef="name">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> Name </th>
-            <td mat-cell *matCellDef="let element" class="text-center">
-              <span class="farmer-name">{{element.farmerName}}</span>
-            </td>
-          </ng-container>
+      <!-- Machine tiles: one card per machine (owner and operator side by side, actions at the bottom) -->
+      <div class="tiles-bar">
+        <span class="tiles-count"><b>{{ totalElements() | number }}</b> machines
+          <ng-container *ngIf="selectedDistrict !== 'All'"> · {{ selectedDistrict }}</ng-container>
+          <ng-container *ngIf="selectedStatus !== 'All'"> · {{ selectedStatus | replaceUnderscore }}</ng-container>
+        </span>
+      </div>
 
-          <ng-container matColumnDef="cnic">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> CNIC </th>
-            <td mat-cell *matCellDef="let element" class="text-center">
-              <span class="farmer-meta">{{formatCnic(element.farmerCnic)}}</span>
-            </td>
-          </ng-container>
+      <div class="machine-grid" *ngIf="filteredFleets().length > 0">
+        <article class="m-tile" *ngFor="let element of filteredFleets()" [ngClass]="'st-' + (element.status || '').toLowerCase()">
+          <header class="m-head">
+            <div class="m-imp-icon"><mat-icon>agriculture</mat-icon></div>
+            <div class="m-imp">
+              <span class="m-imp-en">{{ element.implementName || 'Machine' }}</span>
+              <span class="m-imp-ur" dir="rtl" *ngIf="element.implementNameUr">{{ element.implementNameUr }}</span>
+            </div>
+            <span class="status-badge" [ngClass]="(element.status || '').toLowerCase()">
+              <mat-icon>{{ statusBadgeIcon(element.status) }}</mat-icon>
+              <span>{{ element.status | replaceUnderscore }}</span>
+            </span>
+          </header>
 
-          <ng-container matColumnDef="phone">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> Mobile Number </th>
-            <td mat-cell *matCellDef="let element" class="text-center">
-              <span class="farmer-meta">{{formatMobile(element.farmerPhone)}}</span>
-            </td>
-          </ng-container>
+          <div class="m-meta">
+            <span class="m-chip" title="Machine ID"><mat-icon>tag</mat-icon>{{ element.id }}</span>
+            <span class="m-chip" *ngIf="element.districtName" title="District"><mat-icon>place</mat-icon>{{ element.districtName }}</span>
+            <span class="m-chip project" *ngIf="element.projectName; else noProject" title="Assigned project">
+              <img *ngIf="element.projectLogo" [src]="element.projectLogo" alt="" (error)="hideImage($event)" />
+              {{ element.projectShortName || element.projectName }}</span>
+            <ng-template #noProject><span class="m-chip muted"><mat-icon>folder_off</mat-icon>No project</span></ng-template>
+          </div>
 
-          <ng-container matColumnDef="implement">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> Implement Spec </th>
-            <td mat-cell *matCellDef="let element" class="text-center">
-              <div class="implement-info">
-                <span class="imp-en">{{element.implementName}}</span>
-                <span class="imp-urUr" dir="rtl">{{element.implementNameUr}}</span>
-              </div>
-            </td>
-          </ng-container>
+          <div class="m-people">
+            <section class="person owner">
+              <span class="p-role"><mat-icon>person</mat-icon>Owner</span>
+              <span class="p-name" [title]="element.ownerName || element.farmerName"><bdi>{{ element.ownerName || element.farmerName || '—' }}</bdi></span>
+              <span class="p-father" *ngIf="element.ownerName && element.fatherName" [title]="'Father: ' + element.fatherName">
+                <span class="p-label">Father</span><bdi>{{ element.fatherName }}</bdi></span>
+              <span class="p-line mono" *ngIf="element.farmerCnic" title="CNIC"><mat-icon>badge</mat-icon>{{ formatCnic(element.farmerCnic) }}</span>
+              <a class="p-line mono link" *ngIf="element.farmerPhone" [href]="'tel:' + element.farmerPhone" title="Call the owner">
+                <mat-icon>call</mat-icon>{{ formatMobile(element.farmerPhone) }}</a>
+            </section>
 
-          <ng-container matColumnDef="district">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> District </th>
-            <td mat-cell *matCellDef="let element" class="text-center"> {{element.districtName}} </td>
-          </ng-container>
+            <section class="person operator">
+              <span class="p-role"><mat-icon>engineering</mat-icon>Operator</span>
+              <ng-container *ngIf="element.operatorName || element.operatorMobileNumber; else noOperator">
+                <span class="p-name" [title]="element.operatorName || ''"><bdi>{{ element.operatorName || '—' }}</bdi></span>
+                <a class="p-line mono link" *ngIf="element.operatorMobileNumber" [href]="'tel:' + element.operatorMobileNumber" title="Call the operator">
+                  <mat-icon>call</mat-icon>{{ formatMobile(element.operatorMobileNumber) }}</a>
+                <span class="p-same" *ngIf="ownerOperates(element)"><mat-icon>how_to_reg</mat-icon>Owner operates</span>
+              </ng-container>
+              <ng-template #noOperator>
+                <span class="p-empty"><mat-icon>person_off</mat-icon>No operator added</span>
+              </ng-template>
+            </section>
+          </div>
 
-          <ng-container matColumnDef="project">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> Assigned Project </th>
-            <td mat-cell *matCellDef="let element" class="text-center">
-              <div class="project-info-cell" *ngIf="element.projectName" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                <img *ngIf="element.projectLogo" [src]="element.projectLogo" style="width: 24px; height: 24px; border-radius: 4px; object-fit: cover;" />
-                <span style="font-weight: 500;">{{element.projectShortName || element.projectName}}</span>
-              </div>
-              <span class="muted" *ngIf="!element.projectName" style="color: #999; font-style: italic;">Not Assigned</span>
-            </td>
-          </ng-container>
+          <footer class="m-actions">
+            <a class="history-btn" [routerLink]="['/portal/machines/registration/history', element.id]"
+               title="Audit history and all rental services of this machine">
+              <mat-icon>history</mat-icon><span>History</span>
+            </a>
+            <mat-select [(value)]="element.selectedAction" (selectionChange)="onActionSelect(element, $event.value)" placeholder="Choose an action" class="inline-select" panelWidth="220px">
+              <mat-select-trigger>
+                <div class="trigger">
+                  <mat-icon *ngIf="element.selectedAction">{{ getStatusIcon(element.selectedAction) }}</mat-icon>
+                  <span>{{ element.selectedAction ? (element.selectedAction === 'ASSIGN_PROJECT' ? 'Assign Project' : (element.selectedAction | replaceUnderscore)) : 'Choose an action' }}</span>
+                </div>
+              </mat-select-trigger>
+              <mat-option *ngFor="let opt of actionOptions" [value]="opt.value" [style.border-bottom]="opt.value === 'ASSIGN_PROJECT' ? '1px solid #eee' : null">
+                <div style="display: flex; align-items: center; gap: 12px; white-space: nowrap; width: 100%;">
+                  <mat-icon [style.color]="opt.color" style="font-size: 20px; width: 20px; height: 20px; min-width: 20px; display: inline-flex; align-items: center; justify-content: center; margin: 0;">{{ opt.icon }}</mat-icon>
+                  <span [style.color]="opt.value === 'ASSIGN_PROJECT' ? '#3b82f6' : '#333'" [style.font-weight]="opt.value === 'ASSIGN_PROJECT' ? '600' : 'normal'" style="font-size: 13px;">{{ opt.label }}</span>
+                </div>
+              </mat-option>
+            </mat-select>
+            <button type="button" class="apply-mini-btn" [disabled]="!element.selectedAction" (click)="onApplyAction(element)">
+              <mat-icon>check</mat-icon><span>Apply</span>
+            </button>
+          </footer>
+        </article>
+      </div>
 
-          <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> Fleet Status </th>
-            <td mat-cell *matCellDef="let element" class="text-center">
-              <span class="status-badge" [ngClass]="element.status.toLowerCase()">
-                {{element.status | replaceUnderscore}}
-              </span>
-            </td>
-          </ng-container>
+      <div *ngIf="filteredFleets().length === 0 && !isLoading()" class="empty-state">
+        <mat-icon>search_off</mat-icon>
+        <span>No machinery registrations match your filters.</span>
+      </div>
 
-          <ng-container matColumnDef="actions">
-            <th mat-header-cell *matHeaderCellDef class="text-center"> Actions </th>
-            <td mat-cell *matCellDef="let element" class="text-center">
-              <div class="action-cell-container" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                <mat-select [(value)]="element.selectedAction" (selectionChange)="onActionSelect(element, $event.value)" placeholder="Actions" class="inline-select" panelWidth="220px">
-                  <mat-select-trigger>
-                    <div style="display: flex; align-items: center; gap: 12px; white-space: nowrap;">
-                      <mat-icon *ngIf="element.selectedAction" style="font-size: 20px; width: 20px; height: 20px; min-width: 20px; color: #555; display: inline-flex; align-items: center; justify-content: center; margin: 0;">{{ getStatusIcon(element.selectedAction) }}</mat-icon>
-                      <span style="font-weight: 500; font-size: 13px;">{{ element.selectedAction ? (element.selectedAction === 'ASSIGN_PROJECT' ? 'Assign Project' : (element.selectedAction | replaceUnderscore)) : 'Actions' }}</span>
-                    </div>
-                  </mat-select-trigger>
-                  
-                  <mat-option *ngFor="let opt of actionOptions" [value]="opt.value" [style.border-bottom]="opt.value === 'ASSIGN_PROJECT' ? '1px solid #eee' : null">
-                    <div style="display: flex; align-items: center; gap: 12px; white-space: nowrap; width: 100%;">
-                      <mat-icon [style.color]="opt.color" style="font-size: 20px; width: 20px; height: 20px; min-width: 20px; display: inline-flex; align-items: center; justify-content: center; margin: 0;">{{ opt.icon }}</mat-icon>
-                      <span [style.color]="opt.value === 'ASSIGN_PROJECT' ? '#3b82f6' : '#333'" [style.font-weight]="opt.value === 'ASSIGN_PROJECT' ? '600' : 'normal'" style="font-size: 13px;">{{ opt.label }}</span>
-                    </div>
-                  </mat-option>
-                </mat-select>
-
-                <button mat-flat-button color="primary" 
-                        [disabled]="!element.selectedAction"
-                        (click)="onApplyAction(element)"
-                        class="action-btn"
-                        style="height: 32px; line-height: 32px; font-size: 12px; padding: 0 12px;">
-                  Apply
-                </button>
-              </div>
-            </td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
-        </table>
-
-        <div *ngIf="filteredFleets().length === 0" class="empty-state">
-          No machinery registrations match your filters.
-        </div>
-
-        <mat-paginator [length]="totalElements()" 
-                       [pageSize]="pageSize()" 
-                       [pageSizeOptions]="[10, 25, 50, 100]" 
+      <div class="pager-card">
+        <mat-paginator [length]="totalElements()"
+                       [pageSize]="pageSize()"
+                       [pageSizeOptions]="[12, 24, 48, 96]"
                        (page)="onPageChange($event)">
         </mat-paginator>
-      </mat-card>
+      </div>
     </div>
   `,
   styles: [`
@@ -237,78 +226,164 @@ import { finalize } from 'rxjs';
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 16px;
     }
-    .table-card {
-      border-radius: 8px;
-      overflow: hidden;
+    /* Machine tiles */
+    .tiles-bar { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 12px; }
+    .tiles-count { font-size: 13px; color: #64748b; font-weight: 600; b { color: #0f172a; font-weight: 800; } }
+
+    .machine-grid {
+      display: grid;
+      /* never wider than the screen: a tile shrinks below 380 px on narrow screens */
+      grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
+      gap: 16px;
     }
-    table {
-      width: 100%;
-    }
-    .text-center {
-      text-align: center !important;
-    }
-    .farmer-info, .implement-info {
+
+    .m-tile {
+      --tone: #94a3b8;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-top: 3px solid var(--tone);
+      border-radius: 16px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      align-items: center;
-      text-align: center;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      transition: box-shadow 0.2s, transform 0.2s;
+      &:hover { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); transform: translateY(-2px); }
+      &.st-approved, &.st-tracker_attached, &.st-in_field { --tone: #059669; }
+      &.st-pending { --tone: #f59e0b; }
+      &.st-waiting_for_tracker { --tone: #2563eb; }
+      &.st-stopped { --tone: #e11d48; }
+      &.st-barred { --tone: #1e293b; }
     }
-    .farmer-name {
-      font-weight: 500;
-      color: #333;
+
+    .m-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px 8px; }
+    .m-imp-icon {
+      width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+      display: grid; place-items: center; background: #ecfdf5; color: #059669;
     }
-    .farmer-meta {
-      font-size: 12px;
-      color: #777;
+    .m-imp { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+    .m-imp-en { font-size: 15px; font-weight: 800; color: #0f172a; line-height: 1.3; }
+    .m-imp-ur { display: inline-block; font-size: 12px; color: #059669; line-height: 1.6; }
+
+    .m-meta { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px 68px; }
+    .m-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11px; font-weight: 700; color: #334155;
+      background: #f1f5f9; border-radius: 999px; padding: 3px 9px; white-space: nowrap;
+      mat-icon { font-size: 13px; width: 13px; height: 13px; color: #64748b; }
+      img { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; }
+      &.muted { color: #94a3b8; font-weight: 600; }
     }
-    .imp-en {
-      font-weight: 500;
+
+    .m-people {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid #f1f5f9;
+      @media (max-width: 420px) { grid-template-columns: 1fr; }
     }
-    .imp-urUr {
-      color: #4CAF50;
-      font-size: 13px;
+    .person {
+      padding: 12px 16px 14px;
+      display: flex; flex-direction: column; gap: 4px; min-width: 0;
+      & + .person { border-left: 1px solid #f1f5f9; }
+      @media (max-width: 420px) { & + .person { border-left: none; border-top: 1px solid #f1f5f9; } }
+      &.owner { background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 70%); }
+      &.operator { background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 70%); }
     }
-    .status-badge {
-      padding: 4px 12px;
-      border-radius: 12px;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      display: inline-block;
+    .p-role {
+      display: inline-flex; align-items: center; gap: 4px; margin-bottom: 2px;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: #64748b;
+      mat-icon { font-size: 14px; width: 14px; height: 14px; }
     }
-    .status-badge.pending { background: #fff3cd; color: #856404; }
-    .status-badge.waiting_for_tracker { background: #cce5ff; color: #004085; }
-    .status-badge.tracker_attached { background: #d4edda; color: #155724; }
-    .status-badge.approved { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-    .status-badge.in_field { background: #e2f0d9; color: #385723; }
-    .status-badge.stopped { background: #f8d7da; color: #721c24; }
-    .status-badge.barred { background: #343a40; color: #ffffff; }
-    .mat-column-actions {
-      max-width: 230px;
+    .owner .p-role mat-icon { color: #059669; }
+    .operator .p-role mat-icon { color: #0284c7; }
+    .p-name {
+      font-size: 14px; font-weight: 800; color: #0f172a; line-height: 1.4; text-align: left;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      word-break: break-word;
     }
-    .action-cell-container {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
+    .operator .p-name { color: #075985; }
+    .p-father {
+      font-size: 12px; font-weight: 600; color: #475569; line-height: 1.4;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      .p-label { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #94a3b8; margin-right: 5px; letter-spacing: 0.4px; }
+    }
+    .p-line {
+      display: inline-flex; align-items: center; gap: 5px; width: fit-content;
+      font-size: 12px; color: #475569; white-space: nowrap;
+      mat-icon { font-size: 14px; width: 14px; height: 14px; color: #94a3b8; }
+      &.link { color: #0369a1; text-decoration: none; font-weight: 600; }
+      &.link:hover { text-decoration: underline; }
+      &.link mat-icon { color: #0284c7; }
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    .p-same {
+      display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin-top: 2px;
+      font-size: 10px; font-weight: 800; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe;
+      border-radius: 999px; padding: 2px 8px;
+      mat-icon { font-size: 12px; width: 12px; height: 12px; }
+    }
+    .p-empty {
+      display: inline-flex; align-items: center; gap: 5px; margin-top: 4px;
+      font-size: 12px; color: #94a3b8; font-style: italic;
+      mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    }
+
+    .m-actions {
+      margin-top: auto;
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 16px; background: #f8fafc; border-top: 1px solid #f1f5f9;
     }
     .inline-select {
-      width: 165px;
-      font-size: 13px;
+      flex: 1; min-width: 0;
+      font-size: 13px; padding: 6px 10px;
+      border: 1px solid #e2e8f0; border-radius: 10px; background: #ffffff;
     }
-    .action-btn {
-      padding: 0 12px;
-      height: 32px;
-      line-height: 32px;
-      font-size: 12px;
-      border-radius: 4px;
+    .trigger {
+      display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; font-weight: 600; color: #334155;
+      mat-icon { font-size: 18px; width: 18px; height: 18px; color: #64748b; }
     }
+    .history-btn {
+      display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+      padding: 8px 12px; border-radius: 10px; text-decoration: none;
+      font-size: 12px; font-weight: 700; color: #5b21b6;
+      background: #f5f3ff; border: 1px solid #ddd6fe;
+      transition: all 0.2s;
+      mat-icon { font-size: 16px; width: 16px; height: 16px; }
+      &:hover { background: #ede9fe; transform: translateY(-1px); }
+    }
+    .apply-mini-btn {
+      display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+      background: #059669; color: #ffffff; border: none;
+      padding: 8px 14px; border-radius: 10px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      transition: all 0.2s; box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+      mat-icon { font-size: 16px; width: 16px; height: 16px; }
+      &:hover:not(:disabled) { background: #047857; transform: translateY(-1px); }
+      &:disabled { background: #e2e8f0; color: #94a3b8; box-shadow: none; cursor: not-allowed; }
+    }
+
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+      font-size: 11px; font-weight: 800; text-transform: uppercase;
+      padding: 4px 9px; border-radius: 8px; border: 1px solid transparent; white-space: nowrap;
+      mat-icon { font-size: 14px; width: 14px; height: 14px; }
+    }
+    .status-badge.approved { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+    .status-badge.tracker_attached { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+    .status-badge.in_field { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+    .status-badge.pending { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+    .status-badge.waiting_for_tracker { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+    .status-badge.stopped { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+    .status-badge.barred { background: #1e293b; border-color: #1e293b; color: #ffffff; }
+
     .empty-state {
-      padding: 48px;
-      text-align: center;
-      color: #777;
-      font-size: 15px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      padding: 56px 20px; color: #64748b; font-size: 14px; font-weight: 600;
+      background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 16px;
+      mat-icon { font-size: 36px; width: 36px; height: 36px; color: #94a3b8; }
+    }
+    .pager-card {
+      margin-top: 16px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;
     }
   `]
 })
@@ -326,14 +401,39 @@ export class MachinesRegistrationComponent implements OnInit {
   isLoading = signal(false);
 
   totalElements = signal(0);
-  pageSize = signal(10);
+  /** 12 fills whole rows of 2, 3 or 4 tiles. */
+  pageSize = signal(12);
   pageIndex = signal(0);
 
   searchQuery = '';
   selectedDistrict = 'All';
   selectedStatus = 'All';
 
-  displayedColumns: string[] = ['name', 'cnic', 'phone', 'status', 'implement', 'district', 'project', 'actions'];
+  /** A project logo that fails to load is hidden instead of showing a broken image. */
+  hideImage(ev: Event): void {
+    (ev.target as HTMLImageElement).style.display = 'none';
+  }
+
+  /** The operator's number is the owner's own: the owner runs the machine. */
+  ownerOperates(f: Fleet): boolean {
+    const a = (f.operatorMobileNumber || '').replace(/\D/g, '').slice(-10);
+    const b = (f.farmerPhone || '').replace(/\D/g, '').slice(-10);
+    return a.length === 10 && a === b;
+  }
+
+  /** Icon inside the fleet status badge. */
+  statusBadgeIcon(status: string | null | undefined): string {
+    switch ((status || '').toUpperCase()) {
+      case 'APPROVED': return 'verified';
+      case 'PENDING': return 'schedule';
+      case 'WAITING_FOR_TRACKER': return 'sensors_off';
+      case 'TRACKER_ATTACHED': return 'sensors';
+      case 'IN_FIELD': return 'agriculture';
+      case 'STOPPED': return 'pause_circle';
+      case 'BARRED': return 'block';
+      default: return 'info';
+    }
+  }
 
   statuses = [
     'PENDING',
@@ -347,7 +447,6 @@ export class MachinesRegistrationComponent implements OnInit {
 
   actionOptions = [
     { value: 'ASSIGN_PROJECT', label: 'Assign Project', icon: 'assignment', color: '#3b82f6' },
-    { value: 'VIEW_HISTORY', label: 'View History', icon: 'history', color: '#673ab7' },
     { value: 'WAITING_FOR_TRACKER', label: 'Waiting For Tracker', icon: 'sensors', color: '#004085' },
     { value: 'TRACKER_ATTACHED', label: 'Tracker Attached', icon: 'developer_board', color: '#155724' },
     { value: 'APPROVED', label: 'Approved', icon: 'verified', color: '#155724' },
@@ -361,7 +460,7 @@ export class MachinesRegistrationComponent implements OnInit {
   }
 
   loadDistricts() {
-    this.districtService.getDistricts().subscribe(data => this.districts.set(data));
+    this.districtService.getScopedDistricts().subscribe(data => this.districts.set(data));
   }
 
   loadProjects() {

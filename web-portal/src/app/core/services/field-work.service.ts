@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { environment } from '@env/environment';
 import { SeedingLeaderboardPage, SeedingLeaderboardQuery, SeedingLeaderboardRow, SeedingLeaderboardSummary } from './seeding.service';
 
@@ -194,6 +194,18 @@ export interface FieldWorkLeaderboardPage extends SeedingLeaderboardPage {
 }
 
 /** Live dashboard cards (GET /api/v3/field-work/dashboard), all counted from real tables. */
+export interface FieldWorkBookingSummary {
+  /** verified + probable, the figure shown as "actual" */
+  acres: number;
+  verifiedAcres: number;
+  probableAcres: number;
+  /** seeder-on seconds across the booking's sessions */
+  workingSeconds: number;
+  firstStart: string | null;
+  lastEnd: string | null;
+  sessions: number;
+}
+
 export interface FieldWorkDashboard {
   /** Fleets in APPROVED state. */
   totalFleet: number;
@@ -211,12 +223,104 @@ export interface FieldWorkDashboard {
   futureBookingAcres: number;
   /** Field-work v2 acres (verified + probable). */
   realAcres: number;
+  /** Part of realAcres worked on a booking made in the app. */
+  realAcresViaApp: number;
+  /** Part of realAcres the tracker recorded with no booking behind it. */
+  realAcresTrackerOnly: number;
+  /** Part of realAcresViaApp measured by GNSS (no tracker result). */
+  realAcresViaGnss?: number;
   verifiedAcres: number;
   verifiedPct: number | null;
+  /** Approved super seeders (implement = super seeder). */
+  superSeedersTotal?: number;
+  /** withBookings + withoutBookings, since seasonStart. */
+  superSeedersActive?: number;
+  /** A booking on the machine was started (start photo) since seasonStart. */
+  superSeedersWithBookings?: number;
+  /** No started booking, but the tracker found field work since seasonStart. */
+  superSeedersWithoutBookings?: number;
+  /** yyyy-MM-dd */
+  seasonStart?: string;
+  /** Booking requests by bucket; every booking in exactly one of pending / completed / rejected. */
+  bookings?: BookingFunnel;
   /** True while the v2 job is still going through history: live/district/acre figures incomplete. */
   calculating: boolean;
   algorithmVersion: string;
   computedAt: string;
+}
+
+/** n = bookings, acres = acres requested on them, actual = Actual Calculated Acres (completed buckets). */
+export interface FunnelFigure {
+  n: number;
+  acres: number;
+  actual: number;
+}
+
+/**
+ * total = pending + completed + rejected
+ * pending = awaiting + approved + inProgress
+ * completed = calculated + underCalc + sameCnic (same acres status as the quota table);
+ *   notStopped = part of completed (started, never stopped, tracker measured the work)
+ * rejected = beforeWork + afterWork
+ * disqualified = part of completed (subsidy); disqSameCnic = part of disqualified
+ */
+export interface BookingFunnel {
+  total: FunnelFigure;
+  pending: FunnelFigure;
+  awaiting: FunnelFigure;
+  approved: FunnelFigure;
+  inProgress: FunnelFigure;
+  completed: FunnelFigure;
+  notStopped: FunnelFigure;
+  calculated: FunnelFigure;
+  underCalc: FunnelFigure;
+  sameCnic: FunnelFigure;
+  disqualified: FunnelFigure;
+  disqSameCnic: FunnelFigure;
+  rejected: FunnelFigure;
+  beforeWork: FunnelFigure;
+  afterWork: FunnelFigure;
+}
+
+/** The three kinds of actual acres the table can switch on and off (whole acres, financial year). */
+export type QuotaActualKey = 'completedUnderCalculation' | 'completedCalculated' | 'completedWithoutBooking';
+
+export interface DistrictQuotaRow extends Record<QuotaActualKey, number> {
+  district: string;
+  /** Zero for a district with no allocation. */
+  quotaAcres: number;
+  subsidyMillion: number;
+}
+
+/** Annexure-II allocated vs actual, all districts (GET /api/v3/field-work/district-quota). */
+export interface DistrictQuotaReport {
+  financialYear: string;
+  yearStart: string;
+  yearEnd: string;
+  /** Allocated districts first. */
+  rows: DistrictQuotaRow[];
+  unmatchedDistricts: string[];
+  calculating: boolean;
+}
+
+/** App reach section (GET /api/v3/field-work/app-reach); available=false for district-level users. */
+export interface AppReachStats {
+  available: boolean;
+  installsTotal: number;
+  installsLast7Days: number;
+  usersToday: number;
+  usersAllTime: number;
+  /** First day of the app log, null if nothing was logged yet. */
+  trackingSince: string | null;
+  /** Every app call handled since trackingSince, background refreshes included. */
+  appOperationsServed: number;
+  operationsCompleted: number;
+  /** Null until the first night count has run. */
+  gpsPointsTotal: number | null;
+  gpsPointsLastDay: number | null;
+  gpsCountedAt: string | null;
+  /** Oldest first, up to 30 days; the last entry is today so far. */
+  dailyUsers: { date: string; users: number }[];
 }
 
 @Injectable({
@@ -282,6 +386,16 @@ export class FieldWorkService {
     return this.http.get<FieldWorkDashboard>(`${this.baseUrl}/dashboard`);
   }
 
+  /** App reach section (cached on the server for 5 minutes). */
+  getAppReach(): Observable<AppReachStats> {
+    return this.http.get<AppReachStats>(`${this.baseUrl}/app-reach`);
+  }
+
+  /** Annexure-II district quota vs actual (cached on the server for 5 minutes). */
+  getDistrictQuota(): Observable<DistrictQuotaReport> {
+    return this.http.get<DistrictQuotaReport>(`${this.baseUrl}/district-quota`);
+  }
+
   /** Sessions of one booking with booking totals. */
   getBooking(bookingId: number): Observable<{
     bookingId: number; verifiedAcres: number; probableAcres: number; v1Acres: number;
@@ -289,5 +403,17 @@ export class FieldWorkService {
     sessions: FieldWorkSummary[];
   }> {
     return this.http.get<any>(`${this.baseUrl}/bookings/${bookingId}`);
+  }
+
+  /**
+   * Stored totals for a page of bookings, keyed by booking id. One request for the whole page:
+   * bookings with no field work yet are simply missing from the map.
+   */
+  getBookingSummaries(bookingIds: number[]): Observable<Record<number, FieldWorkBookingSummary>> {
+    const ids = (bookingIds || []).filter(id => !!id).join(',');
+    if (!ids) return of({});
+    return this.http.get<Record<number, FieldWorkBookingSummary>>(`${this.baseUrl}/bookings`, {
+      params: { ids }
+    });
   }
 }

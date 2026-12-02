@@ -3,6 +3,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 import os
 
+import utils.transport
+import utils.session
 def get_docx_text(path):
     document = zipfile.ZipFile(path)
     xml_content = document.read('word/document.xml')

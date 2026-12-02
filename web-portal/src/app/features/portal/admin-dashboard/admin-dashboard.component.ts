@@ -106,7 +106,7 @@ import * as L from 'leaflet';
             <span class="stat-label">{{stat.label}}</span>
             <div class="stat-value-row" *ngIf="!statsLoading">
               <span class="stat-number">
-                {{stat.value | number}}
+                {{ statsError ? '—' : (stat.value | number) }}
               </span>
               <span class="stat-badge" *ngIf="stat.badgeText" [style.background]="stat.badgeBg" [style.color]="stat.badgeColor">
                 <mat-icon>{{stat.badgeIcon}}</mat-icon>
@@ -119,6 +119,12 @@ import * as L from 'leaflet';
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="stats-error" *ngIf="statsError && !statsLoading" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>Machine stats could not be loaded.</span>
+        <button type="button" class="stats-retry" (click)="loadDashboard()">Retry</button>
       </div>
 
       <!-- Dashboard Body (Sidebar + Map) -->
@@ -249,6 +255,31 @@ import * as L from 'leaflet';
   `,
   styles: [`
     :host { display: block; }
+
+    .stats-error {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.08);
+      color: #fbbf24;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .stats-error mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .stats-retry {
+      margin-left: auto;
+      padding: 4px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      background: transparent;
+      color: #fbbf24;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .stats-retry:hover { background: rgba(245, 158, 11, 0.15); }
 
     .dashboard-root {
       position: relative;
@@ -1535,6 +1566,10 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
   private trackerDataReady = false;
   private statsDataReady = false;
   private trackersFinishedRendering = false;
+  /** Number of the newest loadDashboard(); answers of older loads are ignored. */
+  private loadSeq = 0;
+  /** The stats request failed or timed out (shown instead of numbers, with a Retry button). */
+  statsError = false;
 
   statsCards = [
     { label: 'Total Tracked Machines', value: 0, icon: 'gps_fixed', accent: '#10b981', badgeText: '', badgeIcon: 'precision_manufacturing', badgeBg: 'rgba(16,185,129,0.12)', badgeColor: '#10b981' },
@@ -1704,6 +1739,10 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
   }
 
   loadDashboard(): void {
+    // Each load gets a number; answers of an older load (an earlier filter) arrive late and are
+    // ignored, so they can no longer replace the current view (e.g. one district shown as "all").
+    const seq = ++this.loadSeq;
+    this.statsError = false;
     this.statsLoading = true;
     this.mapLoading = true;
     this.loadingProgress = 0;
@@ -1728,6 +1767,7 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
 
     // Phase 1: Engine Init (short delay to show overlay)
     setTimeout(() => {
+      if (seq !== this.loadSeq) return;
       this.currentStep = 1;
       this.loadingProgress = 20;
 
@@ -1739,6 +1779,7 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
             catchError(() => of([])),
             takeUntil(this.destroy$),
             finalize(() => {
+              if (seq !== this.loadSeq) return;
               if (this.currentStep < 3) {
                 this.currentStep = 3;
                 this.loadingProgress = 75;
@@ -1747,12 +1788,14 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
             })
           )
           .subscribe((points) => {
+            if (seq !== this.loadSeq) return;
             this.trackerPoints = points ?? [];
             this.trackerDataReady = true;
 
             if (this.trackerPoints.length) {
               requestAnimationFrame(() => {
-                this.renderTrackerPointsBatched(this.trackerPoints);
+                if (seq !== this.loadSeq) return;
+                this.renderTrackerPointsBatched(this.trackerPoints, seq);
                 this.fitBoundsToData();
               });
             } else {
@@ -1763,6 +1806,7 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
       } else {
         // Fast-path: no trackers to load
         setTimeout(() => {
+          if (seq !== this.loadSeq) return;
           this.trackerPoints = [];
           this.trackerDataReady = true;
           this.trackersFinishedRendering = true;
@@ -1779,10 +1823,11 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
       // Phase 3: Get Stats (Clusters)
       this.dashboardService.getStats(rId, divId, distId)
         .pipe(
-          timeout(15000),
+          timeout(30000),
           catchError(() => of(null)),
           takeUntil(this.destroy$),
           finalize(() => {
+            if (seq !== this.loadSeq) return;
             if (this.currentStep < 2) {
               this.currentStep = 2;
               this.loadingProgress = 50;
@@ -1791,6 +1836,7 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
           })
         )
         .subscribe((stats) => {
+          if (seq !== this.loadSeq) return;
           if (stats) {
             this.dashboardStats = stats;
             if (!distId) {
@@ -1800,6 +1846,13 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
             this.updateStats(stats);
             this.renderDistrictClusters(stats.geoClusters ?? []);
             this.fitBoundsToData();
+          } else {
+            // Failed or timed out. Before, the overlay then waited forever (stuck at 85%).
+            // Close it and say so; no figures of an earlier filter are left on screen.
+            this.statsError = true;
+            this.dashboardStats = null;
+            this.statsCards.forEach(c => { c.value = 0; c.badgeText = ''; });
+            this.statsDataReady = true;
           }
           this.checkFinalize();
         });
@@ -1809,14 +1862,17 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
   private checkFinalize(): void {
     // Ensure both data sources are ready AND the map has finished rendering its implements
     if (this.trackerDataReady && this.statsDataReady && this.trackersFinishedRendering) {
+      const seq = this.loadSeq;
       this.currentStep = 4;
       this.loadingProgress = 95;
 
       setTimeout(() => {
+        if (seq !== this.loadSeq) return; // a newer load is running: its own finish closes the overlay
         this.loadingProgress = 100;
         this.cdr.detectChanges();
 
         setTimeout(() => {
+          if (seq !== this.loadSeq) return;
           this.statsLoading = false;
           this.mapLoading = false;
           if (this.loadingSubscription) this.loadingSubscription.unsubscribe();
@@ -2146,15 +2202,21 @@ export class AdminDashboardComponent implements OnInit, AfterViewInit, OnDestroy
     });
   }
 
-  private renderTrackerPointsBatched(points: TrackerMapPoint[]): void {
+  private renderTrackerPointsBatched(points: TrackerMapPoint[], seq: number): void {
     this.trackerLayer.clearLayers();
     const valid = points.filter(p => p.latitude && p.longitude);
-    if (!valid.length) return;
+    if (!valid.length) {
+      // nothing to draw (no tracker has a position): still finish, or the overlay waits forever
+      this.trackersFinishedRendering = true;
+      this.checkFinalize();
+      return;
+    }
 
     const BATCH = 200;
     let idx = 0;
 
     const renderBatch = () => {
+      if (seq !== this.loadSeq) return; // a newer load cleared the layer: stop drawing these points
       const end = Math.min(idx + BATCH, valid.length);
       for (let i = idx; i < end; i++) {
         const point = valid[i];
