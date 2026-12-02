@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { AppShellComponent } from './layout/app-shell/app-shell.component';
 import { PortalLayoutComponent } from './layout/portal-layout/portal-layout.component';
 import { authGuard } from './core/guards/auth.guard';
+import { bookingJourneyResolver } from './features/portal/booking-journey/booking-journey.resolver';
 
 export const routes: Routes = [
     {
@@ -120,12 +121,23 @@ export const routes: Routes = [
                 loadComponent: () => import('./features/portal/farming-operation/farming-operation.component').then(m => m.FarmingOperationComponent)
             },
             {
+                // Farmer-wise Acres: one row per farmer (CNIC), bookings consolidated, subsidy acres
+                path: 'machines/farmer-wise-acres',
+                loadComponent: () => import('./features/portal/farmer-wise-acres/farmer-wise-acres.component').then(m => m.FarmerWiseAcresComponent)
+            },
+            {
                 path: 'machines/rental-dashboard',
                 loadComponent: () => import('./features/portal/rental-dashboard/rental-dashboard.component').then(m => m.RentalDashboardComponent)
             },
             {
                 path: 'machines/field-journey',
                 loadComponent: () => import('./features/portal/field-journey/field-journey.component').then(m => m.FieldJourneyComponent)
+            },
+            {
+                // One booking's journey on its own page, opened from a booking card
+                path: 'machines/field-journey/booking/:bookingId',
+                loadComponent: () => import('./features/portal/booking-journey/booking-journey.component').then(m => m.BookingJourneyComponent),
+                resolve: { booking: bookingJourneyResolver }
             },
             {
                 path: 'machines/otp-verification',

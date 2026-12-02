@@ -18,10 +18,15 @@ import * as L from 'leaflet';
 import 'leaflet-rotatedmarker';
 import { TelemetryJourneyService, TelemetryRunSummary, TelemetryPoint, ActiveOperationDate } from '../../../../core/services/telemetry-journey.service';
 import { SeedingService, SeedingSession, SeedingSessionDetail, SeedingTrackPoint } from '../../../../core/services/seeding.service';
-import { FieldWorkService, FieldWorkSessionDetail, FieldWorkLineClass } from '../../../../core/services/field-work.service';
+import { FieldWorkService, FieldWorkSessionDetail, FieldWorkLineClass, FieldWorkVerdict } from '../../../../core/services/field-work.service';
 import { FieldWorkV2PanelComponent, FIELD_WORK_COLORS } from './field-work-v2-panel.component';
 import { SatellitePanelComponent } from './satellite-panel.component';
 import { environment } from '@env/environment';
+
+/** v2 has a figure for the session (otherwise the v1 figure is shown). */
+function v2Usable(verdict: FieldWorkVerdict): boolean {
+  return verdict !== 'NOT_VERIFIABLE' && verdict !== 'NO_DATA' && verdict !== 'ERROR';
+}
 
 /** Booking start / end photo placed on the timeline and the map. */
 interface PhotoMarker {
@@ -54,6 +59,16 @@ export interface FieldJourneyDialogData {
    * tracker; the dialog then opens as usual.
    */
   focusBookingId?: number | null;
+  /**
+   * The booking's own date(s), yyyy-MM-dd. When given, the date strip is cut down to these days
+   * instead of every day the tracker worked - including when the booking has no session at all.
+   */
+  bookingDates?: string[] | null;
+  /**
+   * Show nothing but this booking's own runs. Used by the single-booking page: other bookings and
+   * auto-detected runs on the same tracker are hidden, and none of them is ever selected.
+   */
+  restrictToBookingId?: number | null;
   /**
    * 'seeding': sessions and full raw logs from /api/v2/seeding (GNSS holds filled in and marked
    * as estimated). Default 'telemetry': the older /api/v2/telemetry runs.
@@ -169,7 +184,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
             <span class="lbl">Verified Compliance</span>
           </div>
           <div class="stat-mini-pill purple" *ngIf="currentRun() && isSeeding"
-               [title]="'A: ≤10% of distance estimated, no anomalies · B: ≤35% estimated · C: needs review (always C for phone data)'">
+               [title]="'A: ≤10% of distance estimated, no anomalies · B: ≤35% estimated · C: needs review (always C for operator device data)'">
             <span class="val">{{ currentRun()?.qualityGrade || '—' }}</span>
             <span class="lbl">Data Quality</span>
           </div>
@@ -184,14 +199,17 @@ const MOVEMENT_TEXT: Record<string, string> = {
         
         <!-- Dynamic Auto-Detected Operating Dates (When Available) -->
         <div class="active-dates-group" *ngIf="activeDates().length > 0">
-          <span class="ad-label"><mat-icon>event_available</mat-icon> Detected Operation Dates:</span>
+          <span class="ad-label">
+            <mat-icon>event_available</mat-icon>
+            {{ datesAreBookingOnly() ? 'Booking Operation Dates:' : 'Detected Operation Dates:' }}
+          </span>
           <div class="ad-chips-row">
             <button 
               *ngFor="let d of activeDates().slice(0, 6)" 
               class="ad-chip" 
               [class.active]="selectedActiveDate() === d.date"
               (click)="selectActiveDate(d.date)"
-              [title]="d.pointsCount + ' verified GPS points on ' + d.date">
+              [title]="d.pointsCount ? d.pointsCount + ' verified GPS points on ' + d.date : d.date">
               <mat-icon class="ad-chip-icon">agriculture</mat-icon>
               <span class="ad-date">{{ d.date | date:'dd MMM yyyy':'+0500' }}</span>
               <span class="ad-pts" *ngIf="d.pointsCount">{{ d.pointsCount }} pts</span>
@@ -199,7 +217,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
           </div>
         </div>
 
-        <div class="timeline-presets">
+        <div class="timeline-presets" *ngIf="!isSingleBooking && !datesAreBookingOnly()">
           <span class="tf-label"><mat-icon>date_range</mat-icon> Range:</span>
           <button class="tf-btn" [class.active]="activeTimeline() === 'today' && !selectedActiveDate()" (click)="setTimeline('today')">Today</button>
           <button class="tf-btn" [class.active]="activeTimeline() === '3days' && !selectedActiveDate()" (click)="setTimeline('3days')">Last 3 Days</button>
@@ -209,7 +227,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
         </div>
 
         <!-- Custom Date Range Form with 14-Day Validation -->
-        <div class="custom-range-form" *ngIf="showCustomRange()">
+        <div class="custom-range-form" *ngIf="showCustomRange() && !isSingleBooking && !datesAreBookingOnly()">
           <mat-form-field appearance="outline" class="date-field">
             <mat-label>Start Date</mat-label>
             <input matInput [matDatepicker]="startPicker" [formControl]="startDateCtrl">
@@ -302,12 +320,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
             </button>
           </div>
 
-          <!-- Loading / Error States -->
-          <div class="loading-state-card" *ngIf="isLoadingRuns()">
-            <mat-spinner diameter="32"></mat-spinner>
-            <span>Analyzing 70M GPS logs & segmenting field runs...</span>
-          </div>
-
+          <!-- Error state. Loading is shown once, by the overlay across the map. -->
           <div class="error-state-card" *ngIf="errorMessage()">
             <mat-icon>error_outline</mat-icon>
             <span>{{ errorMessage() }}</span>
@@ -332,8 +345,8 @@ const MOVEMENT_TEXT: Record<string, string> = {
                 <ng-container *ngIf="isSeeding">
                   <option *ngFor="let run of availableRuns()" [value]="run.id">
                     {{ run.sessionName }} — {{ run.startTime | date:'dd MMM, h:mm a' }} to {{ run.endTime | date:'h:mm a' }}
-                    ({{ run.fieldAcresWorked | number:'1.2-2' }} Ac)
-                    · {{ run.rentalBookingId ? 'Booking #' + run.rentalBookingId : 'Auto-detected (no booking)' }}{{ run.dataSource === 'APP' ? ' · phone data' : '' }}
+                    ({{ runAcresText(run) }})
+                    · {{ run.rentalBookingId ? 'Booking #' + run.rentalBookingId : 'Auto-detected (no booking)' }}{{ run.dataSource === 'APP' ? ' · operator device' : '' }}
                   </option>
                 </ng-container>
               </select>
@@ -392,7 +405,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
                   <span class="sp-name">FIELD</span>
                   <span class="sp-pct">{{ getPercent('field') }}%</span>
                 </div>
-                <div class="sp-sub">{{ currentRun()!.stateCounts.field || 0 }} pts • {{ currentRun()!.fieldAcresWorked }} Ac</div>
+                <div class="sp-sub">{{ currentRun()!.stateCounts.field || 0 }} pts • {{ headerAcres() | number:'1.2-2' }} Ac</div>
               </div>
 
               <div class="state-pill road" [class.active]="filterState() === 'ROAD'" (click)="setFilterState('ROAD')">
@@ -800,12 +813,25 @@ const MOVEMENT_TEXT: Record<string, string> = {
                 <span class="core">🚜</span>
               </div>
 
-              <div class="tl-title">Fetching telematics</div>
+              <div class="tl-title">Fetching data</div>
               <div class="tl-sub">
                 {{ data.machineName || 'Super Seeder' }} · IMEI {{ data.imei }}
               </div>
 
-              <ul class="tl-steps">
+              <!-- What the wait is actually spent on: size of the GPS log download, then the
+                   point count. Shown on the single-booking page, where the step list is hidden. -->
+              <div class="tl-live" *ngIf="isSingleBooking && (downloadedBytes() > 0 || loadedPointCount() != null)">
+                <span class="tl-live-item" *ngIf="downloadedBytes() > 0">
+                  <mat-icon>satellite_alt</mat-icon>
+                  {{ formatBytes(downloadedBytes()) }}{{ totalBytes() ? ' / ' + formatBytes(totalBytes()!) : '' }}
+                </span>
+                <span class="tl-live-item" *ngIf="loadedPointCount() != null">
+                  <mat-icon>timeline</mat-icon>
+                  {{ loadedPointCount() | number }} points
+                </span>
+              </div>
+
+              <ul class="tl-steps" *ngIf="!isSingleBooking">
                 <li *ngFor="let s of loadSteps" [ngClass]="stepState(s.key)">
                   <span class="st-icon">
                     <mat-icon *ngIf="stepState(s.key) === 'done'">check_circle</mat-icon>
@@ -885,14 +911,30 @@ const MOVEMENT_TEXT: Record<string, string> = {
                 <mat-icon *ngIf="!ph.url">photo_camera</mat-icon>
                 <span class="tp-label">{{ ph.kind === 'START' ? 'Start' : 'End' }} {{ ph.time | date:'h:mm a' }}</span>
               </button>
+              <!-- Time under the mouse -->
+              <div class="scrub-hover" *ngIf="hoverPct() !== null && hoverTime() as ht" [style.left.%]="hoverPct()">
+                {{ ht | date:'h:mm:ss a':tz }}
+              </div>
               <input
-                type="range" 
-                [min]="0" 
-                [max]="currentPoints().length - 1" 
-                [value]="activePointIndex()" 
-                (input)="onScrub($event)" 
+                type="range"
+                [min]="0"
+                [max]="currentPoints().length - 1"
+                [value]="activePointIndex()"
+                (input)="onScrub($event)"
+                (mousemove)="onScrubHover($event)"
+                (mouseleave)="hoverPct.set(null)"
                 class="scrub-slider"
               />
+              <!-- Clock marks along the bar (placed by GPS point, like the slider itself) -->
+              <div class="scrub-ticks" *ngIf="timeTicks().length">
+                <span class="tick" *ngFor="let t of timeTicks()" [style.left.%]="t.pct">
+                  <i></i><b>{{ t.label }}</b>
+                </span>
+              </div>
+              <div class="scrub-ends" *ngIf="currentPoints().length > 1">
+                <span>{{ currentPoints()[0].timestamp | date:'d MMM, h:mm a':tz }}</span>
+                <span>{{ currentPoints()[currentPoints().length - 1].timestamp | date:'d MMM, h:mm a':tz }}</span>
+              </div>
             </div>
           </div>
 
@@ -913,8 +955,8 @@ const MOVEMENT_TEXT: Record<string, string> = {
     .field-journey-root {
       display: flex;
       flex-direction: column;
-      height: 100vh;
-      width: 100vw;
+      height: 100%;
+      width: 100%;
       background: #090d16;
       color: #f8fafc;
       overflow: hidden;
@@ -1067,6 +1109,9 @@ const MOVEMENT_TEXT: Record<string, string> = {
       align-items: center;
       gap: 16px;
       flex-wrap: wrap;
+      box-sizing: border-box;
+      max-width: 100%;
+      overflow-x: clip;
 
       .active-dates-group {
         display: flex;
@@ -1225,13 +1270,16 @@ const MOVEMENT_TEXT: Record<string, string> = {
       }
 
       .toolbar-spacer {
-        flex: 1;
+        flex: 1 1 0;
+        min-width: 0;
       }
 
       .toolbar-location-badge {
         display: flex;
         align-items: center;
         gap: 8px;
+        flex: 0 1 auto;
+        min-width: 0;
         background: rgba(56, 189, 248, 0.12);
         border: 1px solid rgba(56, 189, 248, 0.3);
         padding: 5px 14px;
@@ -1274,6 +1322,9 @@ const MOVEMENT_TEXT: Record<string, string> = {
         align-items: center;
         gap: 8px;
         margin-left: auto;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: 100%;
 
         .graphs-btn {
           display: inline-flex;
@@ -1338,7 +1389,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
       flex: 1;
       display: grid;
       grid-template-columns: 440px 1fr;
-      height: calc(100vh - 124px);
+      min-height: 480px;
       overflow: hidden;
       transition: grid-template-columns 0.28s ease;
 
@@ -1461,6 +1512,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
 
     /* LEFT INTELLIGENCE SIDEBAR */
     .intelligence-sidebar {
+      min-width: 0;
       background: #0c121e;
       border-right: 1px solid rgba(255, 255, 255, 0.08);
       padding: 16px;
@@ -1696,6 +1748,7 @@ const MOVEMENT_TEXT: Record<string, string> = {
       position: relative;
       background: #020617;
       overflow: hidden;
+      min-width: 0;
 
 
       .map-canvas {
@@ -1988,6 +2041,61 @@ const MOVEMENT_TEXT: Record<string, string> = {
 
             &::-webkit-slider-thumb:hover { transform: scale(1.2); }
           }
+
+          /* time under the mouse */
+          .scrub-hover {
+            position: absolute;
+            bottom: 18px;
+            transform: translateX(-50%);
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: #0ea5e9;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 3;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+            &::after {
+              content: '';
+              position: absolute;
+              left: 50%;
+              bottom: -4px;
+              transform: translateX(-50%) rotate(45deg);
+              width: 8px;
+              height: 8px;
+              background: #0ea5e9;
+            }
+          }
+
+          /* clock marks under the bar */
+          .scrub-ticks {
+            position: relative;
+            height: 16px;
+            margin-top: 2px;
+            pointer-events: none;
+            .tick {
+              position: absolute;
+              top: 0;
+              transform: translateX(-50%);
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              i { width: 1px; height: 5px; background: rgba(255, 255, 255, 0.35); }
+              b { font-size: 9.5px; font-weight: 700; color: #94a3b8; white-space: nowrap; margin-top: 1px; }
+            }
+          }
+
+          /* first and last moment of the track */
+          .scrub-ends {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 2px;
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #cbd5e1;
+          }
         }
       }
     }
@@ -2079,6 +2187,30 @@ const MOVEMENT_TEXT: Record<string, string> = {
       font-size: 11.5px;
       color: #94a3b8;
       font-family: 'JetBrains Mono', monospace;
+    }
+
+    .tl-live {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+
+      .tl-live-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      mat-icon {
+        font-size: 15px;
+        width: 15px;
+        height: 15px;
+        color: #34d399;
+      }
     }
 
     .tl-steps {
@@ -2175,7 +2307,12 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
   downloadedBytes = signal<number>(0);
   totalBytes = signal<number | null>(null);
   loadedPointCount = signal<number | null>(null);
-  loaderVisible = computed(() => this.loadPhase() !== null);
+  /**
+   * Covers the map for the whole wait. The phases only start once a session is known, so without
+   * the two fetch flags the map sat there bare while the sessions and dates were still loading.
+   */
+  loaderVisible = computed(() =>
+    this.loadPhase() !== null || this.isLoadingRuns() || this.isLoadingDates());
   /** 0–100 when the server sent a size, otherwise null (indeterminate bar). */
   downloadPct = computed(() => {
     const total = this.totalBytes();
@@ -2410,11 +2547,28 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
   /** Acres in the header: field work v2 (verified + probable) once loaded, else the v1 figure. */
   headerAcres = computed(() => {
     const fw = this.fieldWork();
-    if (this.isSeeding && fw && fw.verdict !== 'NOT_VERIFIABLE' && fw.verdict !== 'NO_DATA' && fw.verdict !== 'ERROR') {
+    if (this.isSeeding && fw && v2Usable(fw.verdict)) {
       return fw.analysis.verifiedAcres + fw.analysis.probableAcres;
     }
     return this.currentRun()?.fieldAcresWorked ?? 0;
   });
+
+  /**
+   * v2 acres per session for the run list, so the list and the header show the same figure.
+   * null = v2 cannot judge the session (the list then shows v1, as the header does).
+   */
+  private fieldWorkAcres = signal<Map<number, number | null>>(new Map());
+
+  runAcresText(run: JourneyRun): string {
+    const acres = run.sessionId != null ? this.fieldWorkAcres().get(run.sessionId) : undefined;
+    if (acres === undefined) return 'calculating…';
+    return `${(acres ?? run.fieldAcresWorked ?? 0).toFixed(2)} Ac`;
+  }
+
+  private setFieldWorkAcres(sessionId: number, verdict: FieldWorkVerdict, verified: number | null, probable: number | null) {
+    this.fieldWorkAcres.update(m => new Map(m).set(sessionId,
+      v2Usable(verdict) ? (verified ?? 0) + (probable ?? 0) : null));
+  }
 
   headerAcresTitle = computed(() => {
     const fw = this.fieldWork();
@@ -2440,6 +2594,7 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
       next: d => {
         if (this.selectedRunId() !== runId) return;
         this.fieldWork.set(d);
+        this.setFieldWorkAcres(d.sessionId, d.verdict, d.analysis?.verifiedAcres ?? null, d.analysis?.probableAcres ?? null);
         this.fieldWorkLoading.set(false);
         this.renderFieldWorkOverlay();
       },
@@ -2595,6 +2750,13 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
 
   // Dynamic Operation Dates Signals
   activeDates = signal<ActiveOperationDate[]>([]);
+  /** True once the strip has been narrowed to a single booking's days. */
+  datesAreBookingOnly = signal<boolean>(this.data?.restrictToBookingId != null);
+
+  /** This view belongs to one booking: no range presets, no other runs. */
+  get isSingleBooking(): boolean {
+    return this.data?.restrictToBookingId != null;
+  }
   selectedActiveDate = signal<string | null>(null);
   isLoadingDates = signal<boolean>(false);
 
@@ -2645,6 +2807,8 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
     this.stopPlayback();
     this.trackSub?.unsubscribe();
     this.fieldWorkSub?.unsubscribe();
+    this.mapResizeObserver?.disconnect();
+    if (this.mapResizeFrame !== null) cancelAnimationFrame(this.mapResizeFrame);
     if (this.map) {
       this.map.remove();
     }
@@ -2660,6 +2824,21 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Opened for one booking: the booking's own dates and its lookup by id are all that is needed. The
+    // tracker's whole history (active-dates) is not asked for: it read every GPS row the tracker ever
+    // sent, only to be replaced by the booking's dates (2026-11-21).
+    if (this.isSeeding && this.data.focusBookingId) {
+      const bookingDate = this.applyBookingDateFilter();
+      this.openFocusedBooking(this.data.focusBookingId, () => {
+        if (bookingDate) {
+          this.selectActiveDate(bookingDate);
+        } else if (!this.showBookingEmptyState()) {
+          this.loadRunsForPreset('week');
+        }
+      });
+      return;
+    }
+
     this.isLoadingDates.set(true);
     this.telemetryService.getActiveDates(this.data.imei).subscribe({
       next: (dates) => {
@@ -2667,23 +2846,62 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
         if (dates && dates.length > 0) {
           this.activeDates.set(dates);
           if (this.isSeeding && this.data.focusBookingId) {
-            // Searched booking: open its date and session; otherwise the usual latest date.
-            this.openFocusedBooking(this.data.focusBookingId, () => this.selectActiveDate(dates[0].date));
+            // Opened for one booking: show that booking's days, not the tracker's whole history.
+            const bookingDate = this.applyBookingDateFilter();
+            // Its session gives the exact day; without one, fall back to the booking's own date.
+            this.openFocusedBooking(this.data.focusBookingId,
+              () => this.selectActiveDate(bookingDate ?? this.activeDates()[0]?.date ?? dates[0].date));
             return;
           }
           // Automatically select and load the most recent active operating date!
           this.selectActiveDate(dates[0].date);
-        } else {
+        } else if (!this.showBookingEmptyState()) {
           // Fallback to default preset if no specific dates detected
           this.loadRunsForPreset('week');
         }
       },
       error: (err) => {
         this.isLoadingDates.set(false);
-        console.warn('Failed to fetch active dates, falling back to preset:', err);
-        this.loadRunsForPreset('week');
+        console.warn('Failed to fetch active dates:', err);
+        if (!this.showBookingEmptyState()) {
+          this.loadRunsForPreset('week');
+        }
       }
     });
+  }
+
+  /**
+   * On a single booking's page there is nothing to fall back to: show that booking's date and
+   * say no seeding has been recorded. Returns true when it handled the situation.
+   */
+  private showBookingEmptyState(): boolean {
+    const onlyBooking = this.data.restrictToBookingId ?? null;
+    if (onlyBooking == null) return false;
+    this.applyBookingDateFilter();
+    this.availableRuns.set([]);
+    this.selectedRunId.set(null);
+    this.currentPoints.set([]);
+    this.seedingDetail.set(null);
+    this.isLoadingRuns.set(false);
+    this.loadPhase.set(null);
+    this.errorMessage.set(
+      `No seeding found for Booking #${onlyBooking} till now. Please come again later.`);
+    this.clearMapLayers();
+    return true;
+  }
+
+  /**
+   * Cuts the date strip down to the booking's own days. A day the tracker never reported still
+   * gets a chip, showing no points, so the strip never comes back empty.
+   * Returns the first of those days, or null when the caller gave none.
+   */
+  private applyBookingDateFilter(): string | null {
+    const wanted = (this.data.bookingDates || []).filter(d => !!d);
+    if (!wanted.length) return null;
+    const known = this.activeDates();
+    this.activeDates.set(wanted.map(d => known.find(k => k.date === d) ?? { date: d, pointsCount: 0 }));
+    this.datesAreBookingOnly.set(true);
+    return wanted[0];
   }
 
   /** Session to select once the runs of the focused booking's date arrive (used once). */
@@ -2694,6 +2912,8 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
    * session selected. Any miss (no session on this tracker, no date, request error) runs fallback.
    */
   private openFocusedBooking(bookingId: number, fallback: () => void) {
+    // Spinner while the booking is looked up; every outcome continues into fetchRuns, which clears it.
+    this.isLoadingRuns.set(true);
     this.fieldWorkService.getBooking(bookingId).subscribe({
       next: (res) => {
         const sessions = (res?.sessions || [])
@@ -2704,6 +2924,19 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
         if (!first || !date) {
           fallback();
           return;
+        }
+        // Opened for one booking: the date strip shows only the days that booking touched,
+        // not every day the tracker worked.
+        const bookingDates: string[] = [];
+        for (const sn of sessions) {
+          const d = sn.sessionDate || sn.startTime?.substring(0, 10);
+          if (d && !bookingDates.includes(d)) bookingDates.push(d);
+        }
+        if (bookingDates.length) {
+          const known = this.activeDates();
+          this.activeDates.set(bookingDates.map(d =>
+            known.find(k => k.date === d) ?? { date: d, pointsCount: 0 }));
+          this.datesAreBookingOnly.set(true);
         }
         this.pendingFocus = { bookingId, sessionId: first.sessionId ?? null };
         this.selectActiveDate(date);
@@ -2818,6 +3051,10 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
   }
 
   onSelectRun(runId: string) {
+    // Already showing this run with its points: nothing to fetch again
+    if (this.selectedRunId() === runId && this.currentPoints().length > 0) {
+      return;
+    }
     this.selectedRunId.set(runId);
     this.stopPlayback();
     this.activePointIndex.set(0);
@@ -2845,6 +3082,13 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
   /* ---------------- Seeding source (Field Journey page) ---------------- */
 
   private fetchSeedingSessions(startIso: string, endIso: string) {
+    // Several paths can land on the same day (focused booking, date chip, initial load);
+    // listing it again would only repeat the request.
+    const key = `${startIso}|${endIso}`;
+    if (key === this.sessionsKey && (this.availableRuns().length > 0 || this.isLoadingRuns())) {
+      return;
+    }
+    this.sessionsKey = key;
     this.trackSub?.unsubscribe();
     this.loadPhase.set('sessions');
     this.seedingService.listSessions(this.data.imei, startIso, endIso).subscribe({
@@ -2853,12 +3097,19 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
         this.loadPhase.set(null);
         const focus = this.pendingFocus;
         this.pendingFocus = null;
-        const runs = (sessions || [])
+        const onlyBooking = this.data.restrictToBookingId ?? null;
+        let runs = (sessions || [])
           .filter(s => s.dataSource === 'TRACKER' || s.dataSource === 'APP')
           .sort((a, b) => b.startTime.localeCompare(a.startTime))
           .map(s => this.toJourneyRun(s));
+        if (onlyBooking != null) {
+          // One booking's page: its runs only. Another booking's work on the same tracker and
+          // day is not this booking's, and selecting it would show the wrong journey.
+          runs = runs.filter(r => r.rentalBookingId === onlyBooking);
+        }
         if (runs.length > 0) {
           this.availableRuns.set(runs);
+          this.loadFieldWorkAcres(runs, endIso);
           // A searched booking picks its own session; otherwise the latest run, as before.
           const focused = focus
             ? (runs.find(r => focus.sessionId != null && r.sessionId === focus.sessionId)
@@ -2870,7 +3121,9 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
           this.selectedRunId.set(null);
           this.currentPoints.set([]);
           this.seedingDetail.set(null);
-          this.errorMessage.set('No seeding sessions in this timeframe. New field work appears here within about 15 minutes of being recorded.');
+          this.errorMessage.set(onlyBooking != null
+            ? `No seeding found for Booking #${onlyBooking} till now. Please come again later.`
+            : 'No seeding sessions in this timeframe. New field work appears here within about 15 minutes of being recorded.');
           this.clearMapLayers();
         }
       },
@@ -2880,6 +3133,20 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
         this.errorMessage.set(err.error?.message || 'Failed to retrieve seeding sessions.');
         console.error(err);
       }
+    });
+  }
+
+  /** Stored v2 figures of the listed sessions (from the earliest listed start, so none is cut off). */
+  private loadFieldWorkAcres(runs: JourneyRun[], endIso: string) {
+    const from = runs.map(r => r.startTime).reduce((a, b) => (a < b ? a : b));
+    const key = `${from}|${endIso}|${runs.length}`;
+    if (key === this.fieldWorkAcresKey) return;
+    this.fieldWorkAcresKey = key;
+    this.fieldWorkAcres.set(new Map());
+    this.fieldWorkService.listSessions(from, endIso, this.data.imei).subscribe({
+      next: rows => (rows || []).forEach(r =>
+        this.setFieldWorkAcres(r.sessionId, r.verdict, r.verifiedAcres, r.probableAcres)),
+      error: err => console.error('Failed to load field work v2 figures', err)
     });
   }
 
@@ -3133,7 +3400,35 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
     });
 
     this.satelliteLayer.addTo(this.map);
+
+    // On a page (rather than a full-screen dialog) the box settles after the map is built, and
+    // Leaflet keeps the stale size until told otherwise - tiles then cover only part of the panel.
+    this.map.invalidateSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.mapResizeObserver = new ResizeObserver(() => {
+        if (this.mapResizeFrame !== null) cancelAnimationFrame(this.mapResizeFrame);
+        this.mapResizeFrame = requestAnimationFrame(() => {
+          if (!this.map) return;
+          this.map.invalidateSize();
+          // Only while the layout settles: after that the view is the user's to pan and zoom
+          if (this.needsRefit && this.lastFitBounds) {
+            this.map.fitBounds(this.lastFitBounds, { padding: [50, 50], maxZoom: 16 });
+            this.needsRefit = false;
+          }
+        });
+      });
+      this.mapResizeObserver.observe(el);
+    }
   }
+
+  private mapResizeObserver: ResizeObserver | null = null;
+  private mapResizeFrame: number | null = null;
+  /** Bounds of the track on screen, re-applied once the panel has finished sizing. */
+  private lastFitBounds: L.LatLngBounds | null = null;
+  private needsRefit = false;
+  /** Guards against repeating a request the view has already made. */
+  private sessionsKey: string | null = null;
+  private fieldWorkAcresKey: string | null = null;
 
   toggleBaseMap() {
     if (!this.map || !this.streetLayer || !this.satelliteLayer) return;
@@ -3253,7 +3548,10 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
     // Fit map bounds (Restricted to maxZoom 16 so it never over-zooms)
     const latLngs = points.map(p => [p.lat, p.lng] as [number, number]);
     if (latLngs.length > 0) {
-      this.map.fitBounds(L.latLngBounds(latLngs), { padding: [50, 50], maxZoom: 16 });
+      this.lastFitBounds = L.latLngBounds(latLngs);
+      this.map.fitBounds(this.lastFitBounds, { padding: [50, 50], maxZoom: 16 });
+      // The panel is still settling on first paint; frame it again once it has
+      this.needsRefit = true;
     }
     this.renderFieldWorkOverlay();
   }
@@ -3327,6 +3625,66 @@ export class FieldJourneyDialogComponent implements OnInit, OnDestroy {
     this.activePointIndex.set(idx);
     this.updateTractorMarker();
   }
+
+  /** Seeding timestamps are already Pakistan local time; other sources are shown in +0500 (same as the header). */
+  get tz(): string | undefined {
+    return this.isSeeding ? undefined : '+0500';
+  }
+
+  /** Mouse position over the timeline (percent), null when the mouse is elsewhere. */
+  hoverPct = signal<number | null>(null);
+  private hoverIndex = signal(0);
+
+  /** Time of the GPS point under the mouse; the slider runs by point, so the thumb geometry is matched. */
+  hoverTime = computed(() => this.currentPoints()[this.hoverIndex()]?.timestamp ?? null);
+
+  onScrubHover(ev: MouseEvent) {
+    const n = this.currentPoints().length;
+    if (n < 2) return;
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const thumb = 16; // the thumb's centre runs from thumb/2 to width - thumb/2
+    const frac = Math.min(1, Math.max(0, (ev.clientX - r.left - thumb / 2) / Math.max(1, r.width - thumb)));
+    this.hoverIndex.set(Math.round(frac * (n - 1)));
+    this.hoverPct.set(Math.min(100, Math.max(0, (ev.clientX - r.left) / r.width * 100)));
+  }
+
+  /**
+   * Clock marks along the bar (every 30 min, 1 h, 2 h or 6 h, by the track's length). Each mark sits at
+   * the first GPS point at or after that time, because the slider moves point by point, not by clock.
+   * Marks too close to each other or to the bar's ends are dropped.
+   */
+  timeTicks = computed<{ pct: number; label: string }[]>(() => {
+    const pts = this.currentPoints();
+    const n = pts.length;
+    if (n < 2) return [];
+    const ms = pts.map(p => Date.parse(p.timestamp));
+    const first = ms[0];
+    const last = ms[n - 1];
+    if (isNaN(first) || isNaN(last) || last <= first) return [];
+    const span = last - first;
+    const H = 3600_000;
+    const step = span <= 3 * H ? H / 2 : span <= 8 * H ? H : span <= 24 * H ? 2 * H : 6 * H;
+    // first boundary after the start, on the clock of the timestamps (whole half-hours / hours)
+    const d = new Date(first);
+    d.setMinutes(step < H && d.getMinutes() >= 30 ? 30 : 0, 0, 0);
+    let b = d.getTime();
+    while (b <= first) b += step;
+    const out: { pct: number; label: string }[] = [];
+    let i = 0;
+    let lastPct = -100;
+    for (; b < last && out.length < 40; b += step) {
+      while (i < n && ms[i] < b) i++;
+      if (i >= n) break;
+      const pct = (i / (n - 1)) * 100;
+      if (pct < 6 || pct > 94 || pct - lastPct < 7) continue;
+      const t = new Date(b);
+      const h = t.getHours() % 12 || 12;
+      const label = t.getMinutes() ? `${h}:${String(t.getMinutes()).padStart(2, '0')}` : `${h} ${t.getHours() < 12 ? 'AM' : 'PM'}`;
+      out.push({ pct, label });
+      lastPct = pct;
+    }
+    return out;
+  });
 
   private updateTractorMarker() {
     const pt = this.activePoint();

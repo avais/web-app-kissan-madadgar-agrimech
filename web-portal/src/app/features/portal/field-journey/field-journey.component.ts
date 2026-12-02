@@ -38,7 +38,7 @@ export interface FieldJourneyRecord {
   acresWorkedVal: number;
   totalBookingsCompleted: number;
   isTopPerformer?: boolean;
-  /** Acres taken from phone data because the tracker recorded nothing (weaker evidence). */
+  /** Acres taken from the operator device because the tracker recorded nothing (weaker evidence). */
   appAcresVal: number;
   acresTooltip: string;
   /** Shown as badges in the journey dialog header when known. */
@@ -62,7 +62,10 @@ export interface FieldJourneyRecord {
   ],
   providers: [DecimalPipe],
   template: `
-    <div class="field-journey-page-root">
+    <div class="field-journey-page-root" [attr.aria-busy]="isLoading() ? 'true' : null">
+
+      <!-- Runs for the first load and for every filter change -->
+      <div class="page-load-bar" *ngIf="isLoading()" aria-hidden="true"><span></span></div>
 
       <!-- Executive Header & Breadcrumb -->
       <div class="executive-page-header">
@@ -110,7 +113,7 @@ export interface FieldJourneyRecord {
           </div>
           <div class="kpi-content">
             <span class="kpi-label">Active Machines</span>
-            <span class="kpi-value">{{ totalMachines() }} <small>Super Seeders</small></span>
+            <span class="kpi-value" *ngIf="!firstLoad(); else kpiSk" [class.stale]="isLoading()">{{ totalMachines() }} <small>Super Seeders</small></span>
           </div>
         </div>
 
@@ -120,7 +123,7 @@ export interface FieldJourneyRecord {
           </div>
           <div class="kpi-content">
             <span class="kpi-label">Total Acreage Worked</span>
-            <span class="kpi-value">{{ totalAcres() | number:'1.1-1' }} <small>Acres</small></span>
+            <span class="kpi-value" *ngIf="!firstLoad(); else kpiSk" [class.stale]="isLoading()">{{ totalAcres() | number:'1.1-1' }} <small>Acres</small></span>
           </div>
         </div>
 
@@ -130,7 +133,7 @@ export interface FieldJourneyRecord {
           </div>
           <div class="kpi-content">
             <span class="kpi-label">Cumulative Field Work</span>
-            <span class="kpi-value">{{ totalHours() | number:'1.1-1' }} <small>Hours</small></span>
+            <span class="kpi-value" *ngIf="!firstLoad(); else kpiSk" [class.stale]="isLoading()">{{ totalHours() | number:'1.1-1' }} <small>Hours</small></span>
           </div>
         </div>
 
@@ -140,10 +143,12 @@ export interface FieldJourneyRecord {
           </div>
           <div class="kpi-content">
             <span class="kpi-label">Total Bookings Completed</span>
-            <span class="kpi-value">{{ totalBookings() }} <small>Bookings</small></span>
+            <span class="kpi-value" *ngIf="!firstLoad(); else kpiSk" [class.stale]="isLoading()">{{ totalBookings() }} <small>Bookings</small></span>
           </div>
         </div>
       </div>
+
+      <ng-template #kpiSk><span class="kpi-skeleton"></span></ng-template>
 
       <!-- Filter Toolbar -->
       <div class="table-toolbar-card">
@@ -178,7 +183,10 @@ export interface FieldJourneyRecord {
 
         <div class="toolbar-spacer"></div>
 
-        <span class="matching-count" *ngIf="totalElements() > 0">
+        <span class="matching-count updating" *ngIf="isLoading()">
+          <mat-icon class="spin">autorenew</mat-icon> Updating…
+        </span>
+        <span class="matching-count" *ngIf="totalElements() > 0 && !isLoading()">
           Showing <strong>{{ rangeStart() }}–{{ rangeEnd() }}</strong> of {{ totalElements() }} Machines
         </span>
         <span class="matching-count" *ngIf="totalElements() === 0 && !isLoading()">
@@ -1263,6 +1271,71 @@ export interface FieldJourneyRecord {
       }
     }
 
+    /* Thin indeterminate bar: the only cue for a filter change that returns the same row count */
+    .page-load-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: 3px;
+      margin: -16px -20px 13px;
+      background: #e2e8f0;
+      overflow: hidden;
+
+      span {
+        display: block;
+        height: 100%;
+        width: 40%;
+        border-radius: 0 3px 3px 0;
+        background: linear-gradient(90deg, #059669, #34d399);
+        animation: fjBar 1.1s ease-in-out infinite;
+      }
+    }
+
+    @keyframes fjBar {
+      0% { margin-left: -40%; }
+      100% { margin-left: 100%; }
+    }
+
+    .kpi-skeleton {
+      display: block;
+      width: 92px;
+      height: 18px;
+      margin: 2px 0 1px;
+      border-radius: 5px;
+      background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 37%, #eef2f7 63%);
+      background-size: 400% 100%;
+      animation: fjShimmer 1.3s ease-in-out infinite;
+    }
+
+    @keyframes fjShimmer {
+      0% { background-position: 100% 50%; }
+      100% { background-position: 0 50%; }
+    }
+
+    /* Figures already on screen stay readable, but marked as being refreshed */
+    .kpi-value.stale {
+      opacity: 0.45;
+      transition: opacity 0.15s ease;
+    }
+
+    .matching-count.updating {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #059669;
+      font-weight: 700;
+
+      mat-icon {
+        font-size: 15px;
+        width: 15px;
+        height: 15px;
+      }
+    }
+
+    .matching-count .spin {
+      animation: fjSpin 1s linear infinite;
+    }
+
     tbody.is-loading {
       opacity: 0.55;
       transition: opacity 0.15s ease;
@@ -1423,7 +1496,7 @@ export class FieldJourneyComponent {
   readonly gradeOptions = [
     { key: 'A', hint: 'A: at most 10% of distance estimated, no anomalies' },
     { key: 'B', hint: 'B: at most 35% estimated' },
-    { key: 'C', hint: 'C: needs review (always C for phone data)' }
+    { key: 'C', hint: 'C: needs review (always C for operator device data)' }
   ];
 
   period = signal<PeriodKey>('season');
@@ -1482,6 +1555,10 @@ export class FieldJourneyComponent {
   calculating = signal<boolean>(false);
   isLoading = signal<boolean>(true);
   loadError = signal<string | null>(null);
+  /** First load only: nothing to show yet, so the KPI cards render skeletons. */
+  firstLoad = computed(() => this.isLoading() && this.summary() === null);
+  /** Set by ?open=1; cleared once the dialog has been opened, so paging does not reopen it. */
+  private autoOpenBooking = false;
 
   // KPI cards: totals over every machine matching the filters (not only this page)
   totalMachines = computed(() => this.summary()?.activeMachines ?? 0);
@@ -1582,6 +1659,12 @@ export class FieldJourneyComponent {
       if (res.content.length === 0 && res.totalPages > 0 && this.page() >= res.totalPages) {
         this.page.set(res.totalPages - 1);
         this.reload$.next();
+        return;
+      }
+      // ?open=1 from a booking card: the search matched one machine, so show its journey at once
+      if (this.autoOpenBooking && this.searchedBookingId() && this.records().length > 0) {
+        this.autoOpenBooking = false;
+        this.openFieldJourney(this.records()[0]);
       }
     });
 
@@ -1732,6 +1815,8 @@ export class FieldJourneyComponent {
     if (Number.isInteger(page) && page > 0) this.page.set(page - 1);
     const size = Number(q.get('size'));
     if (this.pageSizes.includes(size)) this.pageSize.set(size);
+    // Arrived from a booking card: open that booking's journey as soon as the row is known
+    this.autoOpenBooking = q.get('open') === '1';
   }
 
   /** Mirrors the filters into the URL (defaults omitted) without adding browser history entries. */
@@ -1775,7 +1860,7 @@ export class FieldJourneyComponent {
         ? `${v2.verifiedAcres.toFixed(2)} Ac verified + ${(v2.probableAcres ?? 0).toFixed(2)} Ac probable`
         : `Upper bound ${r.acresUpperBound?.toFixed(2) ?? '0.00'} Ac`,
       `${r.totalBookings} booking(s), ${r.runsWithoutBooking} run(s) without booking`,
-      r.appAcres > 0 ? `${r.appAcres.toFixed(2)} Ac from phone data (tracker silent)` : null
+      r.appAcres > 0 ? `${r.appAcres.toFixed(2)} Ac from operator device (tracker silent)` : null
     ].filter(Boolean).join(' · ');
     return {
       rank: r.rank,

@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { RentalService } from '../../../core/services/rental.service';
-import { FieldWorkService, FieldWorkDashboard } from '../../../core/services/field-work.service';
+import { FieldWorkService, FieldWorkDashboard, AppReachStats, DistrictQuotaReport, DistrictQuotaRow, QuotaActualKey, FunnelFigure } from '../../../core/services/field-work.service';
 import { FieldJourneyDialogComponent } from '../machine-live-reporting/field-journey-dialog/field-journey-dialog.component';
 import { interval, Subscription } from 'rxjs';
 
@@ -107,7 +107,7 @@ export interface TopPerformerFarmer {
           </div>
         </div>
 
-        <div class="machinery-stats-grid">
+        <div class="machinery-stats-grid five">
           <!-- 1. Total Fleet: machines in APPROVED state -->
           <div class="mach-stat-card deployed-fleet" [class.pulse-glow]="isBlinking()">
             <div class="card-icon mach-active-icon">
@@ -120,17 +120,18 @@ export interface TopPerformerFarmer {
             </div>
           </div>
 
-          <!-- 2. Live In Field -->
+          <!-- 2. Live Now: approved machines whose tracker reported recently (straight from tracker data;
+               field work is calculated at night a day later, so it cannot show what is happening now) -->
           <div class="mach-stat-card live-op" [class.pulse-glow]="isBlinking()">
             <div class="card-icon live-icon">
-              <mat-icon>grass</mat-icon>
+              <mat-icon>sensors</mat-icon>
             </div>
             <div class="card-body">
-              <span class="stat-number text-active" *ngIf="v2Ready(); else v2Wait">{{ liveCards()!.liveInField | number:'1.0-0' }}</span>
-              <span class="stat-label">Live In Field</span>
+              <span class="stat-number text-active" *ngIf="liveCards() as lc; else statSk">{{ lc.transmittingNow | number:'1.0-0' }}</span>
+              <span class="stat-label">Live Now</span>
               <span class="stat-caption" *ngIf="liveCards() as lc; else capSk"
-                    [title]="'Seeding passes in the last ' + lc.liveWindowMinutes + ' min · trackers that reported in the last ' + lc.onlineMinutes + ' min'">
-                Seeding in the last {{ lc.liveWindowMinutes }} min · {{ lc.transmittingNow | number:'1.0-0' }} trackers reporting now</span>
+                    [title]="'Approved machines whose tracker reported in the last ' + lc.onlineMinutes + ' min'">
+                Trackers reporting in the last {{ lc.onlineMinutes }} min · of {{ lc.totalFleetWithTracker | number:'1.0-0' }}</span>
             </div>
           </div>
 
@@ -146,20 +147,7 @@ export interface TopPerformerFarmer {
             </div>
           </div>
 
-          <!-- 4. Future Bookings Via App -->
-          <div class="mach-stat-card acres-worked" [class.pulse-glow]="isBlinking()">
-            <div class="card-icon acres-icon">
-              <mat-icon>phone_android</mat-icon>
-            </div>
-            <div class="card-body">
-              <span class="stat-number text-amber" *ngIf="liveCards() as lc; else statSk">{{ lc.futureBookingAcres | number:'1.0-0' }} <small style="font-size: 14px; font-weight: 700;">Ac</small></span>
-              <span class="stat-label">Future Bookings</span>
-              <span class="stat-caption" *ngIf="liveCards() as lc; else capSk"
-                    title="Bookings not yet worked: new, approved and scheduled">{{ lc.futureBookings | number:'1.0-0' }} bookings via PCAP Rental Services APP</span>
-            </div>
-          </div>
-
-          <!-- 5. Real Acres Covered (from real gps_logs) -->
+          <!-- 4. Real Acres Covered (from real gps_logs) -->
           <div class="mach-stat-card real-acres" [class.pulse-glow]="isBlinking()">
             <div class="card-icon real-gps-icon">
               <mat-icon>verified</mat-icon>
@@ -169,6 +157,47 @@ export interface TopPerformerFarmer {
               <span class="stat-label">Real Acres Covered</span>
               <span class="stat-caption" *ngIf="liveCards() as lc; else capSk"
                     title="Field work v2: passes side by side; verified = regular back-and-forth or round-and-round pattern">{{ lc.calculating ? 'Data is being calculated…' : (lc.verifiedPct != null ? lc.verifiedPct + '% verified (field pattern)' : 'No field work yet') }}</span>
+              <div class="acres-split" *ngIf="v2Ready() && liveCards()!.realAcres > 0">
+                <div class="split-bar" role="img"
+                     [attr.aria-label]="(viaAppAcres() | number:'1.0-0') + ' acres through app bookings, ' + (trackerOnlyAcres() | number:'1.0-0') + ' acres tracker only'">
+                  <span class="seg via-app" *ngIf="viaAppAcres() > 0" [style.flex-grow]="viaAppAcres()"></span>
+                  <span class="seg tracker-only" *ngIf="trackerOnlyAcres() > 0" [style.flex-grow]="trackerOnlyAcres()"></span>
+                </div>
+                <div class="split-row" title="Actual Calculated Acres of completed app bookings (tracker, else GNSS; same CNIC left out). Same figure as the quota table.">
+                  <span class="key via-app"></span><span class="name">App bookings</span><span class="val">{{ viaAppAcres() | number:'1.0-0' }}</span>
+                </div>
+                <div class="split-row" title="Recorded by the tracker, with no booking in the app. Same figure as the quota table (Completed Without Booking).">
+                  <span class="key tracker-only"></span><span class="name">Tracker only</span><span class="val">{{ trackerOnlyAcres() | number:'1.0-0' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Super seeders active this season: started a booking, or the tracker found field work -->
+          <div class="mach-stat-card super-seeders" [class.pulse-glow]="isBlinking()">
+            <div class="card-icon mach-active-icon">
+              <mat-icon>spa</mat-icon>
+            </div>
+            <div class="card-body">
+              <span class="stat-number text-emerald" *ngIf="liveCards()?.superSeedersActive != null; else statSk">{{ liveCards()!.superSeedersActive | number:'1.0-0' }}
+                <small style="font-size: 14px; font-weight: 700; color: #64748b;">/ {{ liveCards()!.superSeedersTotal | number:'1.0-0' }}</small></span>
+              <span class="stat-label">Active Super Seeders</span>
+              <span class="stat-caption" *ngIf="liveCards()?.superSeedersActive != null; else capSk"
+                    title="Approved super seeders that started a booking, or whose tracker found field work, this season">
+                Since {{ liveCards()!.seasonStart | date:'d MMM y' }} · of approved super seeders</span>
+              <div class="acres-split" *ngIf="(liveCards()?.superSeedersActive ?? 0) > 0">
+                <div class="split-bar" role="img"
+                     [attr.aria-label]="liveCards()!.superSeedersWithBookings + ' with bookings, ' + liveCards()!.superSeedersWithoutBookings + ' without bookings'">
+                  <span class="seg via-app" *ngIf="liveCards()!.superSeedersWithBookings! > 0" [style.flex-grow]="liveCards()!.superSeedersWithBookings"></span>
+                  <span class="seg tracker-only" *ngIf="liveCards()!.superSeedersWithoutBookings! > 0" [style.flex-grow]="liveCards()!.superSeedersWithoutBookings"></span>
+                </div>
+                <div class="split-row" title="At least one booking on this machine was started in the app (start photo) this season">
+                  <span class="key via-app"></span><span class="name">With bookings</span><span class="val">{{ liveCards()!.superSeedersWithBookings | number:'1.0-0' }}</span>
+                </div>
+                <div class="split-row" title="No booking started, but the tracker recorded field work this season">
+                  <span class="key tracker-only"></span><span class="name">Without bookings</span><span class="val">{{ liveCards()!.superSeedersWithoutBookings | number:'1.0-0' }}</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -182,6 +211,231 @@ export interface TopPerformerFarmer {
           <ng-template #capSk>
             <div class="stat-skeleton xs" style="width: 95px; height: 14px; margin-top: 4px;"></div>
           </ng-template>
+        </div>
+      </div>
+
+      <!-- SECTION: BOOKING REQUESTS (app). Every booking is in exactly one of pending / completed / rejected,
+           so Total = Pending + Completed + Rejected; Disqualified is the part of Completed the subsidy
+           score disqualified. Left panel counts bookings, right panel the acres requested on them. -->
+      <div class="machinery-telemetry-banner bf-banner" *ngIf="liveCards()?.bookings as bk">
+        <div class="banner-title-strip">
+          <div class="strip-left">
+            <mat-icon class="mach-icon">assignment</mat-icon>
+            <span class="strip-heading">Booking Requests · PCAP Rental Services App</span>
+          </div>
+          <div class="strip-right bf-rule" title="Every booking is counted once, by its current status">
+            <mat-icon>task_alt</mat-icon>
+            <span>Total = Pending + Completed + Rejected</span>
+          </div>
+        </div>
+
+        <div class="bf-panels">
+          <ng-container *ngTemplateOutlet="bfPanel; context: { $implicit: bk, mode: 'n' }"></ng-container>
+          <ng-container *ngTemplateOutlet="bfPanel; context: { $implicit: bk, mode: 'acres' }"></ng-container>
+        </div>
+      </div>
+
+      <ng-template #bfPanel let-bk let-mode="mode">
+        <section class="bf-panel" [attr.aria-label]="mode === 'n' ? 'Booking requests' : 'Requested acres'">
+          <header class="bf-head">
+            <div class="bf-head-icon" [class.acres]="mode === 'acres'">
+              <mat-icon>{{ mode === 'n' ? 'receipt_long' : 'square_foot' }}</mat-icon>
+            </div>
+            <div class="bf-total">
+              <span class="bf-kicker">{{ mode === 'n' ? 'Total Bookings Requests' : 'Total Bookings Requests Acres' }}</span>
+              <span class="bf-big">{{ bfv(bk.total, mode) | number:'1.0-0' }}<small *ngIf="mode === 'acres'"> Ac</small></span>
+            </div>
+            <div class="bf-comp">
+              <div class="bf-bar" role="img"
+                   [attr.aria-label]="'Pending ' + bfPct(bfv(bk.pending, mode), bfv(bk.total, mode)) + '%, completed '
+                     + bfPct(bfv(bk.completed, mode), bfv(bk.total, mode)) + '%, rejected '
+                     + bfPct(bfv(bk.rejected, mode), bfv(bk.total, mode)) + '%'">
+                <span class="seg pending" *ngIf="bfv(bk.pending, mode) > 0" [style.flex-grow]="bfv(bk.pending, mode)"></span>
+                <span class="seg completed" *ngIf="bfv(bk.completed, mode) > 0" [style.flex-grow]="bfv(bk.completed, mode)"></span>
+                <span class="seg rejected" *ngIf="bfv(bk.rejected, mode) > 0" [style.flex-grow]="bfv(bk.rejected, mode)"></span>
+              </div>
+              <div class="bf-legend">
+                <span><i class="pending"></i>Pending {{ bfPct(bfv(bk.pending, mode), bfv(bk.total, mode)) }}%</span>
+                <span><i class="completed"></i>Completed {{ bfPct(bfv(bk.completed, mode), bfv(bk.total, mode)) }}%</span>
+                <span><i class="rejected"></i>Rejected {{ bfPct(bfv(bk.rejected, mode), bfv(bk.total, mode)) }}%</span>
+              </div>
+            </div>
+          </header>
+
+          <div class="bf-tiles">
+            <!-- Pending -->
+            <div class="bf-tile t-pending">
+              <div class="bf-tile-top">
+                <mat-icon>schedule</mat-icon>
+                <span class="bf-share">{{ bfPct(bfv(bk.pending, mode), bfv(bk.total, mode)) }}% of total</span>
+              </div>
+              <span class="bf-num">{{ bfv(bk.pending, mode) | number:'1.0-0' }}<small *ngIf="mode === 'acres'"> Ac</small></span>
+              <span class="bf-label">{{ mode === 'n' ? 'Pending Bookings Requests' : 'Pending Bookings Acres' }}</span>
+              <div class="bf-rows">
+                <div title="New requests not yet approved by the service provider"><span>Awaiting approval</span><b>{{ bfv(bk.awaiting, mode) | number:'1.0-0' }}</b></div>
+                <div title="Approved, work not started yet"><span>Approved</span><b>{{ bfv(bk.approved, mode) | number:'1.0-0' }}</b></div>
+                <div title="Started by the service provider (start photo), not completed yet"><span>In progress</span><b>{{ bfv(bk.inProgress, mode) | number:'1.0-0' }}</b></div>
+              </div>
+            </div>
+
+            <!-- Completed, split by acres status (same definition as the quota table) -->
+            <div class="bf-tile t-completed">
+              <div class="bf-tile-top">
+                <mat-icon>check_circle</mat-icon>
+                <span class="bf-share">{{ bfPct(bfv(bk.completed, mode), bfv(bk.total, mode)) }}% of total</span>
+              </div>
+              <span class="bf-num">{{ bfv(bk.completed, mode) | number:'1.0-0' }}<small *ngIf="mode === 'acres'"> Ac</small></span>
+              <span class="bf-label">{{ mode === 'n' ? 'Completed Bookings' : 'Completed Requested Bookings Acres' }}</span>
+              <div class="bf-minibar" role="img" aria-label="Completed bookings: calculated, under calculation, same CNIC">
+                <span class="seg qualified" *ngIf="bfv(bk.calculated, mode) > 0" [style.flex-grow]="bfv(bk.calculated, mode)"></span>
+                <span class="seg under-calc" *ngIf="bfv(bk.underCalc, mode) > 0" [style.flex-grow]="bfv(bk.underCalc, mode)"></span>
+                <span class="seg disq" *ngIf="bfv(bk.sameCnic, mode) > 0" [style.flex-grow]="bfv(bk.sameCnic, mode)"></span>
+              </div>
+              <div class="bf-rows">
+                <div title="A tracker or GNSS result exists (0 acres included)"><span><i class="qualified"></i>Calculated</span><b>{{ bfv(bk.calculated, mode) | number:'1.0-0' }}</b></div>
+                <div title="No tracker or GNSS result yet"><span><i class="under-calc"></i>Under calculation</span><b>{{ bfv(bk.underCalc, mode) | number:'1.0-0' }}</b></div>
+                <div title="Service taker and service provider have the same CNIC: left out of the acres"><span><i class="disq"></i>Same CNIC (left out)</span><b>{{ bfv(bk.sameCnic, mode) | number:'1.0-0' }}</b></div>
+              </div>
+              <!-- what tracker / GNSS measured on the calculated bookings -->
+              <div class="bf-actual" title="Measured by the tracker (else the operator's GNSS track) on the calculated bookings; same CNIC left out. Same figure as the quota table.">
+                <span>Actual Calculated Acres</span>
+                <b>{{ liveCards()!.realAcresViaApp | number:'1.0-0' }} <small>Ac</small></b>
+                <em *ngIf="bk.calculated.acres > 0">{{ bfPct(liveCards()!.realAcresViaApp, bk.calculated.acres) }}% of requested on calculated bookings</em>
+              </div>
+              <span class="bf-note muted" *ngIf="bk.notStopped.n > 0"
+                    title="Started, never stopped, no data for 5 days, but the tracker measured the work">
+                Includes {{ bfv(bk.notStopped, mode) | number:'1.0-0' }}{{ mode === 'acres' ? ' ac' : '' }} never stopped (tracker measured)</span>
+            </div>
+
+            <!-- Rejected -->
+            <div class="bf-tile t-rejected">
+              <div class="bf-tile-top">
+                <mat-icon>cancel</mat-icon>
+                <span class="bf-share">{{ bfPct(bfv(bk.rejected, mode), bfv(bk.total, mode)) }}% of total</span>
+              </div>
+              <span class="bf-num">{{ bfv(bk.rejected, mode) | number:'1.0-0' }}<small *ngIf="mode === 'acres'"> Ac</small></span>
+              <span class="bf-label">{{ mode === 'n' ? 'Rejected Bookings' : 'Rejected Bookings Acres' }}</span>
+              <div class="bf-rows">
+                <div title="Request rejected before any work"><span>Before work</span><b>{{ bfv(bk.beforeWork, mode) | number:'1.0-0' }}</b></div>
+                <div title="Work completed, then rejected by the farmer"><span>After completion</span><b>{{ bfv(bk.afterWork, mode) | number:'1.0-0' }}</b></div>
+              </div>
+            </div>
+
+            <!-- Disqualified: part of Completed -->
+            <div class="bf-tile t-disq">
+              <div class="bf-tile-top">
+                <mat-icon>block</mat-icon>
+                <span class="bf-share part">{{ bfPct(bfv(bk.disqualified, mode), bfv(bk.completed, mode)) }}% of completed</span>
+              </div>
+              <span class="bf-num">{{ bfv(bk.disqualified, mode) | number:'1.0-0' }}<small *ngIf="mode === 'acres'"> Ac</small></span>
+              <span class="bf-label">{{ mode === 'n' ? 'Disqualified Bookings' : 'Disqualified Bookings Acres' }}</span>
+              <div class="bf-rows">
+                <div title="Service taker and service provider have the same CNIC: never eligible"><span>Same CNIC</span><b>{{ bfv(bk.disqSameCnic, mode) | number:'1.0-0' }}</b></div>
+                <div title="Score below the District Officer level, or rejected by the District Officer"><span>Low score / DO rejected</span><b>{{ bfv(bk.disqualified, mode) - bfv(bk.disqSameCnic, mode) | number:'1.0-0' }}</b></div>
+              </div>
+              <span class="bf-note">Included in Completed</span>
+            </div>
+          </div>
+        </section>
+      </ng-template>
+
+      <!-- SECTION: APP REACH (province-wide, hidden for Division / District level users) -->
+      <div class="machinery-telemetry-banner" *ngIf="appReachState() !== 'hidden'">
+        <div class="banner-title-strip">
+          <div class="strip-left">
+            <mat-icon class="mach-icon">smartphone</mat-icon>
+            <span class="strip-heading">PCAP Rental Services App — Digital Reach</span>
+          </div>
+        </div>
+
+        <div class="machinery-stats-grid">
+          <div class="mach-stat-card">
+            <div class="card-icon mach-active-icon"><mat-icon>download</mat-icon></div>
+            <div class="card-body">
+              <span class="stat-number text-emerald" *ngIf="appReach() as r; else statSk">{{ r.installsTotal | number:'1.0-0' }}</span>
+              <span class="stat-label">App Downloads</span>
+              <span class="stat-caption" *ngIf="appReach() as r; else capSk">+{{ r.installsLast7Days | number:'1.0-0' }} phones in the last 7 days</span>
+            </div>
+          </div>
+
+          <div class="mach-stat-card">
+            <div class="card-icon live-icon"><mat-icon>groups</mat-icon></div>
+            <div class="card-body">
+              <span class="stat-number text-active" *ngIf="appReach() as r; else statSk">{{ r.usersToday | number:'1.0-0' }}</span>
+              <span class="stat-label">App Users Today</span>
+              <span class="stat-caption" *ngIf="appReach() as r; else capSk">{{ r.usersAllTime | number:'1.0-0' }} different people so far</span>
+            </div>
+          </div>
+
+          <div class="mach-stat-card">
+            <div class="card-icon dist-icon"><mat-icon>task_alt</mat-icon></div>
+            <div class="card-body">
+              <span class="stat-number text-blue" *ngIf="appReach() as r; else statSk">{{ r.operationsCompleted | number:'1.0-0' }}</span>
+              <span class="stat-label">Operations Completed</span>
+              <span class="stat-caption">Bookings finished through the app</span>
+            </div>
+          </div>
+
+          <div class="mach-stat-card">
+            <div class="card-icon hours-icon"><mat-icon>touch_app</mat-icon></div>
+            <div class="card-body">
+              <span class="stat-number text-purple" *ngIf="appReach() as r; else statSk" [title]="r.appOperationsServed | number:'1.0-0'">{{ compact(r.appOperationsServed) }}</span>
+              <span class="stat-label">App Operations Served</span>
+              <span class="stat-caption" *ngIf="appReach() as r; else capSk">{{ r.trackingSince ? 'All app calls handled since ' + (r.trackingSince | date:'d MMM yyyy') : 'No app activity logged yet' }}</span>
+            </div>
+          </div>
+
+          <div class="mach-stat-card">
+            <div class="card-icon acres-icon"><mat-icon>satellite_alt</mat-icon></div>
+            <div class="card-body">
+              <ng-container *ngIf="appReach() as r; else statSk">
+                <span class="stat-number text-amber" *ngIf="r.gpsPointsTotal != null; else gpsWait" [title]="r.gpsPointsTotal | number:'1.0-0'">{{ compact(r.gpsPointsTotal) }}</span>
+                <ng-template #gpsWait><span class="stat-number calculating">Counted tonight</span></ng-template>
+              </ng-container>
+              <span class="stat-label">GPS Points Recorded</span>
+              <span class="stat-caption" *ngIf="appReach() as r; else capSk">{{ r.gpsPointsTotal != null ? '+' + compact(r.gpsPointsLastDay ?? 0) + ' on the last full day · updated nightly' : 'Updated once a night' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="app-daily-panel" *ngIf="appReach()">
+          <div class="daily-head">
+            <div>
+              <span class="daily-title">Daily App Users</span>
+              <span class="daily-sub">People who used the app each day{{ appDaily().bars.length > 1 ? ', last ' + appDaily().bars.length + ' days' : '' }}</span>
+            </div>
+            <div class="daily-facts" *ngIf="appDaily().peak as p">
+              <div class="fact"><span class="fact-val">{{ p.users | number:'1.0-0' }}</span><span class="fact-lbl">Peak day · {{ p.date | date:'d MMM' }}</span></div>
+              <div class="fact" *ngIf="appDaily().average != null"><span class="fact-val">{{ appDaily().average | number:'1.0-0' }}</span><span class="fact-lbl">Daily average · last 7 full days</span></div>
+            </div>
+          </div>
+
+          <div class="daily-empty" *ngIf="appDaily().bars.length === 0">No app activity logged yet</div>
+
+          <div class="daily-plot" *ngIf="appDaily().bars.length > 0" role="img"
+               [attr.aria-label]="'Bar chart of daily app users over ' + appDaily().bars.length + ' days. Peak: ' + (appDaily().peak?.users ?? 0) + ' users.'">
+            <div class="y-axis" aria-hidden="true">
+              <span>{{ appDaily().scale | number:'1.0-0' }}</span>
+              <span>{{ appDaily().scale / 2 | number:'1.0-0' }}</span>
+              <span>0</span>
+            </div>
+            <div class="plot-area">
+              <div class="grid-line" style="top: 0"></div>
+              <div class="grid-line" style="top: 50%"></div>
+              <div class="grid-line base" style="top: 100%"></div>
+              <div class="day-col" *ngFor="let b of appDaily().bars; let i = index"
+                   [class.tip-left]="i < 3" [class.tip-right]="i > appDaily().bars.length - 4">
+                <div class="day-bar" [class.today]="b.isToday" [style.height.%]="b.pct">
+                  <span class="peak-label" *ngIf="b.isPeak">{{ b.users | number:'1.0-0' }}</span>
+                </div>
+                <div class="day-tip">
+                  <strong>{{ b.users | number:'1.0-0' }}</strong> {{ b.users === 1 ? 'user' : 'users' }}{{ b.isToday ? ' so far' : '' }}
+                  <span>{{ b.isToday ? 'Today' : (b.date | date:'EEE, d MMM') }}</span>
+                </div>
+                <span class="day-x" *ngIf="b.showLabel">{{ b.isToday ? 'Today' : (b.date | date:'d MMM') }}</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -539,6 +793,101 @@ export interface TopPerformerFarmer {
           </div>
         </div>
       </div>
+
+      <!-- SECTION 4: ANNEXURE-II ALLOCATED VS ACTUAL (allocated districts only) -->
+      <div class="district-bookings-report-card" *ngIf="quota() as q">
+        <div class="report-header">
+          <div class="report-title-group">
+            <span class="report-tag">ANNEXURE-II / P-3 · RENTAL OPERATION SUBSIDY</span>
+            <h2 class="report-title">Allocated vs Actual, district-wise {{ q.financialYear }}</h2>
+          </div>
+          <div class="report-hero-stat">
+            <span class="hero-val">{{ q.calculating ? '…' : pctOf(quotaTotals().allocatedActual, quotaTotals().allocatedQuota) + '%' }}</span>
+            <span class="hero-lbl">OF {{ q.financialYear }} ALLOCATION ACHIEVED</span>
+          </div>
+        </div>
+
+        <div class="quota-toggles">
+          <button type="button" class="quota-toggle" role="switch" *ngFor="let c of quotaCats"
+                  [class.on]="quotaOn()[c.key]" [attr.aria-checked]="quotaOn()[c.key]" (click)="toggleQuotaCat(c.key)">
+            <span class="switch"><span class="knob"></span></span>
+            <span class="text">
+              <span class="label">{{ c.label }}</span>
+              <span class="hint">{{ c.hint }}</span>
+            </span>
+            <span class="acres" *ngIf="!q.calculating">{{ quotaCatTotal(c.key) | number:'1.0-0' }} <small>Ac</small></span>
+          </button>
+        </div>
+
+        <div class="quota-table-wrap">
+          <table class="quota-table">
+            <thead>
+              <tr>
+                <th rowspan="2" class="name">District</th>
+                <th colspan="2" class="group">Allocation {{ q.financialYear }}</th>
+                <th rowspan="2" *ngFor="let c of quotaCols()">{{ c.column }}</th>
+                <th rowspan="2">Actual Acres</th>
+                <th rowspan="2" class="name achieved">Achieved</th>
+              </tr>
+              <tr>
+                <th>Acres</th>
+                <th>Subsidy (Rs M)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of q.rows" [class.no-allocation]="r.quotaAcres === 0">
+                <td class="name">{{ r.district }}</td>
+                <td>{{ r.quotaAcres | number:'1.0-0' }}</td>
+                <td>{{ r.subsidyMillion | number:'1.3-3' }}</td>
+                <td [attr.colspan]="quotaCols().length + 2" class="waiting" *ngIf="q.calculating">Data is being calculated…</td>
+                <ng-container *ngIf="!q.calculating">
+                  <td *ngFor="let c of quotaCols()">{{ r[c.key] | number:'1.0-0' }}</td>
+                  <td class="strong">{{ actualOf(r) | number:'1.0-0' }}</td>
+                  <td class="achieved">
+                    <div class="meter-cell" *ngIf="r.quotaAcres > 0; else noQuota">
+                      <div class="meter"><span [style.width.%]="meterOf(actualOf(r), r.quotaAcres)"></span></div>
+                      <span class="pct">{{ pctOf(actualOf(r), r.quotaAcres) }}%</span>
+                    </div>
+                    <ng-template #noQuota><span class="no-subsidy">No rental subsidy</span></ng-template>
+                  </td>
+                </ng-container>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="total">
+                <td class="name">Total, allocated districts</td>
+                <td>{{ quotaTotals().allocatedQuota | number:'1.0-0' }}</td>
+                <td>{{ quotaTotals().subsidy | number:'1.3-3' }}</td>
+                <td [attr.colspan]="quotaCols().length + 2" class="waiting" *ngIf="q.calculating">Data is being calculated…</td>
+                <ng-container *ngIf="!q.calculating">
+                  <td *ngFor="let c of quotaCols()">{{ quotaCatTotal(c.key, true) | number:'1.0-0' }}</td>
+                  <td>{{ quotaTotals().allocatedActual | number:'1.0-0' }}</td>
+                  <td class="achieved">
+                    <div class="meter-cell">
+                      <div class="meter"><span [style.width.%]="meterOf(quotaTotals().allocatedActual, quotaTotals().allocatedQuota)"></span></div>
+                      <span class="pct">{{ pctOf(quotaTotals().allocatedActual, quotaTotals().allocatedQuota) }}%</span>
+                    </div>
+                  </td>
+                </ng-container>
+              </tr>
+              <tr class="total" *ngIf="!q.calculating">
+                <td class="name">Total, all districts</td>
+                <td>{{ quotaTotals().allocatedQuota | number:'1.0-0' }}</td>
+                <td>{{ quotaTotals().subsidy | number:'1.3-3' }}</td>
+                <td *ngFor="let c of quotaCols()">{{ quotaCatTotal(c.key) | number:'1.0-0' }}</td>
+                <td>{{ quotaTotals().allActual | number:'1.0-0' }}</td>
+                <td class="achieved"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="quota-footnote">
+          Source: Annexure-II/P-3; districts with no allocation have no rental subsidy. Actuals are from {{ q.yearStart | date:'d MMM yyyy' }} to {{ q.yearEnd | date:'d MMM yyyy' }}.
+          Achieved is counted on allocated districts only, using the switched-on categories.
+          <ng-container *ngIf="q.unmatchedDistricts.length > 0"> No matching district found in the system for: {{ q.unmatchedDistricts.join(', ') }}.</ng-container>
+        </div>
+      </div>
     </div>
   `,
   styles: [`
@@ -817,10 +1166,10 @@ export interface TopPerformerFarmer {
 
       .machinery-stats-grid {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 16px;
 
-        @media (max-width: 1300px) {
+        @media (max-width: 1500px) {
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
         @media (max-width: 850px) {
@@ -944,6 +1293,510 @@ export interface TopPerformerFarmer {
             }
           }
         }
+      }
+    }
+
+    /* Annexure-II district quota vs actual */
+    .quota-toggles {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+
+      @media (max-width: 1100px) {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .quota-toggle {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      min-width: 0;
+      text-align: left;
+      font-family: inherit;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+
+      .switch {
+        position: relative;
+        flex-shrink: 0;
+        width: 34px;
+        height: 20px;
+        border-radius: 10px;
+        background: #cbd5e1;
+        transition: background 0.15s ease;
+      }
+
+      .knob {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #ffffff;
+        transition: transform 0.15s ease;
+      }
+
+      &.on {
+        border-color: #059669;
+        background: #f0fdf4;
+
+        .switch { background: #059669; }
+        .knob { transform: translateX(14px); }
+      }
+
+      &:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+      .text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+      .label { font-size: 12px; font-weight: 800; color: #0f172a; line-height: 1.25; }
+      .hint { font-size: 11px; font-weight: 600; color: #64748b; line-height: 1.25; }
+      .acres { flex-shrink: 0; font-size: 15px; font-weight: 800; color: #0f172a; white-space: nowrap; }
+      .acres small { font-size: 11px; font-weight: 700; color: #64748b; }
+    }
+
+    .quota-table-wrap {
+      overflow-x: auto;
+      margin-bottom: 14px;
+    }
+
+    .quota-table {
+      width: 100%;
+      min-width: 620px;
+      border-collapse: collapse;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: #1e293b;
+
+      th, td {
+        padding: 9px 12px;
+        text-align: right;
+        border-bottom: 1px solid #f1f5f9;
+        white-space: nowrap;
+      }
+
+      th {
+        font-size: 11px;
+        font-weight: 800;
+        color: #64748b;
+        background: #f8faf9;
+        border-bottom: 1px solid #e2e8f0;
+        vertical-align: bottom;
+      }
+
+      th.group {
+        text-align: center;
+        color: #0f172a;
+        border-left: 2px solid #ffffff;
+        border-right: 2px solid #ffffff;
+      }
+
+      .name { text-align: left; font-weight: 700; color: #0f172a; }
+      th.name { font-weight: 800; color: #64748b; }
+      .strong { font-weight: 800; color: #0f172a; }
+      .achieved { width: 34%; text-align: left; }
+      .waiting { text-align: center; color: #94a3b8; font-weight: 600; }
+
+      tbody tr:hover td { background: #f8fafc; }
+
+      tfoot td { font-weight: 700; color: #475569; }
+      tfoot .total td {
+        font-weight: 800;
+        color: #0f172a;
+        background: #f8faf9;
+        border-top: 2px solid #cbd5e1;
+      }
+
+      .meter-cell { display: flex; align-items: center; gap: 10px; }
+
+      .meter {
+        flex: 1;
+        height: 8px;
+        border-radius: 4px;
+        background: #d1fae5;
+        overflow: hidden;
+
+        span { display: block; height: 100%; background: #059669; border-radius: 4px; }
+      }
+
+      .pct { min-width: 44px; text-align: right; font-weight: 800; color: #0f172a; }
+
+      .no-allocation .name { font-weight: 600; color: #475569; }
+      .no-subsidy { font-size: 11px; font-weight: 600; color: #94a3b8; }
+    }
+
+    .quota-footnote {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.5;
+    }
+
+    /* Live telemetry: five cards, 3 per row (3 + 2 filling the width), then 2+2+1, then 1.
+       Same parent selector as the base grid rule so this one wins. */
+    .machinery-telemetry-banner .machinery-stats-grid.five {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      > .mach-stat-card:nth-child(-n + 3) { grid-column: span 2; }
+      > .mach-stat-card:nth-child(n + 4) { grid-column: span 3; }
+      @media (max-width: 850px) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        > .mach-stat-card:nth-child(n) { grid-column: auto; }
+        > .mach-stat-card:nth-child(5) { grid-column: span 2; }
+      }
+      @media (max-width: 550px) {
+        grid-template-columns: 1fr;
+        > .mach-stat-card:nth-child(n) { grid-column: auto; }
+      }
+    }
+
+    /* Booking requests: counts panel + acres panel, same layout so the two read side by side */
+    .bf-banner {
+      --bf-pending: #f59e0b;
+      --bf-completed: #059669;
+      --bf-rejected: #94a3b8;
+      --bf-disq: #e11d48;
+      --bf-do: #0ea5e9;
+      --bf-calc: #cbd5e1;
+
+      .bf-rule {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #047857;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        border-radius: 999px;
+        padding: 4px 12px;
+        mat-icon { font-size: 16px; width: 16px; height: 16px; }
+        @media (max-width: 700px) { display: none; }
+      }
+    }
+
+    .bf-panels {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      @media (max-width: 1250px) { grid-template-columns: 1fr; }
+    }
+
+    .bf-panel {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .bf-head {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+      align-items: center;
+      gap: 14px;
+      @media (max-width: 600px) {
+        grid-template-columns: auto minmax(0, 1fr);
+        .bf-comp { grid-column: 1 / -1; }
+      }
+
+      .bf-head-icon {
+        width: 44px; height: 44px; border-radius: 12px;
+        display: grid; place-items: center;
+        background: #eff6ff; color: #2563eb;
+        &.acres { background: #ecfdf5; color: #059669; }
+      }
+      .bf-total { display: flex; flex-direction: column; min-width: 0; }
+      .bf-kicker { font-size: 12px; font-weight: 800; color: #475569; }
+      .bf-big {
+        font-size: 30px; font-weight: 900; color: #0f172a; line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+        small { font-size: 14px; font-weight: 700; color: #64748b; }
+      }
+    }
+
+    .bf-comp {
+      display: flex; flex-direction: column; gap: 6px; min-width: 0;
+      .bf-bar {
+        display: flex; gap: 2px; height: 10px;
+        .seg { min-width: 4px; flex: 1 1 0; }
+        .seg:first-child { border-radius: 5px 0 0 5px; }
+        .seg:last-child { border-radius: 0 5px 5px 0; }
+        .seg:only-child { border-radius: 5px; }
+      }
+      .bf-legend {
+        display: flex; flex-wrap: wrap; gap: 4px 12px;
+        font-size: 11px; font-weight: 700; color: #475569;
+        span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+        i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+      }
+    }
+
+    .bf-banner .pending { background: var(--bf-pending); }
+    .bf-banner .completed { background: var(--bf-completed); }
+    .bf-banner .rejected { background: var(--bf-rejected); }
+    .bf-banner .qualified { background: var(--bf-completed); }
+    .bf-banner .needs-do { background: var(--bf-do); }
+    .bf-banner .under-calc { background: var(--bf-calc); }
+    .bf-banner .disq { background: var(--bf-disq); }
+
+    .bf-tiles {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      @media (max-width: 1500px) and (min-width: 1251px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      @media (max-width: 900px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      @media (max-width: 480px) { grid-template-columns: 1fr; }
+    }
+
+    .bf-tile {
+      position: relative;
+      border: 1px solid #e2e8f0;
+      border-top: 3px solid var(--tone);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 7%, #fff) 0%, #fff 55%);
+
+      &.t-pending { --tone: var(--bf-pending); }
+      &.t-completed { --tone: var(--bf-completed); }
+      &.t-rejected { --tone: var(--bf-rejected); }
+      &.t-disq { --tone: var(--bf-disq); border-style: dashed; border-top-style: solid; }
+
+      .bf-tile-top {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--tone); }
+      }
+      .bf-share {
+        font-size: 10px; font-weight: 800; color: #475569;
+        background: #f1f5f9; border-radius: 999px; padding: 2px 7px; white-space: nowrap;
+        &.part { background: #fff1f2; color: #be123c; }
+      }
+      .bf-num {
+        font-size: 22px; font-weight: 900; color: #0f172a; line-height: 1.15; margin-top: 4px;
+        font-variant-numeric: tabular-nums;
+        small { font-size: 12px; font-weight: 700; color: #64748b; }
+      }
+      .bf-label { font-size: 12px; font-weight: 800; color: #1e293b; line-height: 1.25; }
+
+      .bf-minibar {
+        display: flex; gap: 2px; height: 6px; margin-top: 6px;
+        .seg { min-width: 3px; flex: 1 1 0; }
+        .seg:first-child { border-radius: 3px 0 0 3px; }
+        .seg:last-child { border-radius: 0 3px 3px 0; }
+        .seg:only-child { border-radius: 3px; }
+      }
+
+      .bf-rows {
+        display: flex; flex-direction: column; gap: 3px; margin-top: 6px;
+        border-top: 1px dashed #e2e8f0; padding-top: 6px;
+        > div {
+          display: flex; align-items: center; justify-content: space-between; gap: 6px;
+          font-size: 11px; line-height: 1.3;
+          span { color: #64748b; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+          b { color: #0f172a; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+          i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+        }
+      }
+      .bf-note { margin-top: auto; padding-top: 6px; font-size: 10px; font-weight: 700; color: #be123c;
+        &.muted { color: #64748b; font-weight: 600; } }
+
+      .bf-actual {
+        margin-top: 8px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: baseline;
+        gap: 2px 8px;
+        span { font-size: 11px; font-weight: 800; color: #047857; }
+        b { font-size: 16px; font-weight: 900; color: #065f46; font-variant-numeric: tabular-nums; white-space: nowrap;
+          small { font-size: 11px; font-weight: 700; } }
+        em { grid-column: 1 / -1; font-style: normal; font-size: 10px; font-weight: 600; color: #047857; }
+      }
+    }
+
+    /* Real acres card: app bookings vs tracker only */
+    .acres-split {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 8px;
+      width: 100%;
+
+      .split-bar {
+        display: flex;
+        gap: 2px;
+        height: 8px;
+
+        .seg {
+          flex: 1 1 0;
+          min-width: 4px;
+          &:first-child { border-radius: 4px 0 0 4px; }
+          &:last-child { border-radius: 0 4px 4px 0; }
+          &:only-child { border-radius: 4px; }
+        }
+      }
+
+      .via-app { background: #059669; }
+      .tracker-only { background: #2563eb; }
+
+      .split-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        line-height: 1.2;
+
+        .key { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+        .name { color: #64748b; font-weight: 600; white-space: nowrap; }
+        .val { margin-left: auto; color: #0f172a; font-weight: 800; white-space: nowrap; }
+      }
+    }
+
+    /* App reach: daily users chart */
+    .app-daily-panel {
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 20px;
+      background: #ffffff;
+
+      .daily-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 12px 32px;
+        margin-bottom: 26px;
+      }
+
+      .daily-title { display: block; font-size: 14px; font-weight: 800; color: #0f172a; }
+      .daily-sub { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-top: 2px; }
+
+      .daily-facts { display: flex; gap: 32px; }
+      .fact { display: flex; flex-direction: column; gap: 2px; text-align: right; }
+      .fact-val { font-size: 20px; font-weight: 800; color: #0f172a; line-height: 1.1; letter-spacing: -0.3px; }
+      .fact-lbl { font-size: 11px; font-weight: 600; color: #64748b; }
+
+      .daily-empty { padding: 32px 0; text-align: center; font-size: 13px; font-weight: 600; color: #94a3b8; }
+
+      .daily-plot { display: flex; gap: 10px; padding-bottom: 20px; }
+
+      .y-axis {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 170px;
+        margin: -7px 0;
+        text-align: right;
+        font-size: 11px;
+        font-weight: 600;
+        color: #94a3b8;
+        min-width: 34px;
+      }
+
+      .plot-area {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        height: 156px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+
+      .grid-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: #f1f5f9;
+        &.base { background: #cbd5e1; }
+      }
+
+      .day-col {
+        position: relative;
+        flex: 1 1 0;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 0 1px;
+
+        &:hover .day-bar { background: #047857; }
+        &:hover .day-bar.today { background: #059669; }
+        &:hover .day-tip { opacity: 1; visibility: visible; }
+      }
+
+      .day-bar {
+        position: relative;
+        width: 100%;
+        max-width: 24px;
+        min-height: 1px;
+        background: #059669;
+        border-radius: 4px 4px 0 0;
+        transition: background 0.15s ease;
+
+        &.today { background: #6ee7b7; }
+      }
+
+      .peak-label {
+        position: absolute;
+        bottom: 100%;
+        left: 50%;
+        transform: translateX(-50%);
+        margin-bottom: 3px;
+        font-size: 11px;
+        font-weight: 800;
+        color: #0f172a;
+        white-space: nowrap;
+      }
+
+      .day-tip {
+        position: absolute;
+        bottom: calc(100% - 44px);
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 3;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: #0f172a;
+        color: #ffffff;
+        font-size: 12px;
+        white-space: nowrap;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.12s ease;
+
+        span { display: block; font-size: 11px; color: #cbd5e1; }
+      }
+
+      .tip-left .day-tip { left: 0; transform: none; }
+      .tip-right .day-tip { left: auto; right: 0; transform: none; }
+
+      .day-x {
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        transform: translateX(-50%);
+        margin-top: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #94a3b8;
+        white-space: nowrap;
       }
     }
 
@@ -1922,6 +2775,122 @@ export class RentalDashboardComponent implements OnInit, OnDestroy {
   private liveCardsSub?: Subscription;
   private dialog = inject(MatDialog);
 
+  /** App reach section, from /api/v3/field-work/app-reach. Hidden for district-level users or on error. */
+  appReach = signal<AppReachStats | null>(null);
+  appReachState = signal<'loading' | 'ready' | 'hidden'>('loading');
+  private appReachSub?: Subscription;
+
+  /** Annexure-II allocated vs actual table, from /api/v3/field-work/district-quota. */
+  quota = signal<DistrictQuotaReport | null>(null);
+
+  readonly quotaCats: { key: QuotaActualKey; label: string; hint: string; column: string }[] = [
+    { key: 'completedUnderCalculation', label: 'Completed Bookings – Under Calculation', hint: 'Requested acres, no tracker or GNSS result yet', column: 'Under Calculation' },
+    { key: 'completedCalculated', label: 'Completed Bookings – Actual Calculated Acres', hint: 'Measured by tracker or GNSS · same-CNIC left out', column: 'Actual Calculated' },
+    { key: 'completedWithoutBooking', label: 'Completed Without Booking', hint: 'Tracker work with no booking', column: 'Without Booking' }
+  ];
+  quotaOn = signal<Record<QuotaActualKey, boolean>>({
+    completedUnderCalculation: false,
+    completedCalculated: true,
+    completedWithoutBooking: false
+  });
+
+  /** A column per category only when more than one is on; with one, Actual Acres already is that column. */
+  quotaCols = computed(() => {
+    const on = this.quotaCats.filter(c => this.quotaOn()[c.key]);
+    return on.length > 1 ? on : [];
+  });
+
+  quotaTotals = computed(() => {
+    const rows = this.quota()?.rows ?? [];
+    const allocated = rows.filter(r => r.quotaAcres > 0);
+    return {
+      allocatedQuota: allocated.reduce((s, r) => s + r.quotaAcres, 0),
+      subsidy: allocated.reduce((s, r) => s + r.subsidyMillion, 0),
+      allocatedActual: allocated.reduce((s, r) => s + this.actualOf(r), 0),
+      allActual: rows.reduce((s, r) => s + this.actualOf(r), 0)
+    };
+  });
+
+  /** Actual acres of a row: the switched-on categories added together. */
+  actualOf(r: DistrictQuotaRow): number {
+    const on = this.quotaOn();
+    return this.quotaCats.reduce((s, c) => s + (on[c.key] ? r[c.key] : 0), 0);
+  }
+
+  quotaCatTotal(key: QuotaActualKey, allocatedOnly = false): number {
+    return (this.quota()?.rows ?? [])
+      .filter(r => !allocatedOnly || r.quotaAcres > 0)
+      .reduce((s, r) => s + r[key], 0);
+  }
+
+  /** At least one category stays on, so the table always shows an actual. */
+  toggleQuotaCat(key: QuotaActualKey) {
+    const on = this.quotaOn();
+    const count = this.quotaCats.filter(c => on[c.key]).length;
+    if (on[key] && count === 1) return;
+    this.quotaOn.set({ ...on, [key]: !on[key] });
+  }
+
+  pctOf(actual: number, quota: number): number {
+    return quota > 0 ? Math.round((actual / quota) * 100) : 0;
+  }
+
+  /** Bar width: an over-achieving district fills the bar, its percentage says by how much. */
+  meterOf(actual: number, quota: number): number {
+    return Math.min(100, this.pctOf(actual, quota));
+  }
+
+  /** Rounded so the two parts always add up to the total shown on the card. */
+  viaAppAcres = computed(() => Math.round(this.liveCards()?.realAcresViaApp ?? 0));
+  trackerOnlyAcres = computed(() => Math.max(0, Math.round(this.liveCards()?.realAcres ?? 0) - this.viaAppAcres()));
+
+  /** Booking requests section: bookings (mode 'n') or requested acres (mode 'acres') of one bucket. */
+  bfv(f: FunnelFigure | undefined, mode: string): number {
+    return f ? (mode === 'n' ? f.n : f.acres) : 0;
+  }
+
+  /** Whole-number share, so the three status shares read like the bar. */
+  bfPct(part: number, whole: number): number {
+    return whole > 0 ? Math.round((part / whole) * 100) : 0;
+  }
+
+  appDaily = computed(() => {
+    const days = this.appReach()?.dailyUsers ?? [];
+    const top = days.reduce((m, d) => Math.max(m, d.users), 0);
+    const scale = RentalDashboardComponent.niceScale(top);
+    const peak = top > 0 ? days.find(d => d.users === top)! : null;
+    const fullDays = days.slice(0, -1).slice(-7);
+    const every = days.length > 12 ? 5 : 1;
+    return {
+      scale,
+      peak,
+      average: fullDays.length ? fullDays.reduce((s, d) => s + d.users, 0) / fullDays.length : null,
+      bars: days.map((d, i) => ({
+        ...d,
+        pct: (d.users / scale) * 100,
+        isToday: i === days.length - 1,
+        isPeak: d === peak,
+        showLabel: (days.length - 1 - i) % every === 0
+      }))
+    };
+  });
+
+  /** Smallest round axis top (2, 4, 6 or 10 times a power of ten) that holds the value; its half is a whole number. */
+  private static niceScale(value: number): number {
+    for (let unit = 1; ; unit *= 10) {
+      for (const step of [2, 4, 6, 10]) {
+        if (value <= step * unit) return step * unit;
+      }
+    }
+  }
+
+  /** Big counts in a card: 12.4 M, 1.23 B; below a million in full. */
+  compact(n: number): string {
+    if (n >= 1e9) return (n / 1e9).toFixed(2) + ' B';
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + ' M';
+    return n.toLocaleString('en-US');
+  }
+
   // Top Performer Farmers State (Telemetry Seeding Speed: 2.0 - 8.0 km/h)
   selectedTimeframe = signal<number>(30);
   isLoadingTopPerformers = signal<boolean>(false);
@@ -2118,11 +3087,13 @@ export class RentalDashboardComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
+    // Loaded once when the page opens; reload the page for new figures. Auto refresh was removed
+    // (2026-11-10): the 5 s stats poll per open tab filled the database connection pool.
     this.loadLiveCards();
-    this.liveCardsSub = interval(60000).subscribe(() => this.loadLiveCards());
+    this.loadAppReach();
+    this.loadDistrictQuota();
     this.loadOverallRealStats();
     this.loadTopPerformers(30);
-    this.startAutoRefresh();
   }
 
   loadLiveCards() {
@@ -2132,7 +3103,28 @@ export class RentalDashboardComponent implements OnInit, OnDestroy {
     });
   }
 
+  loadDistrictQuota() {
+    this.fieldWorkService.getDistrictQuota().subscribe({
+      next: q => this.quota.set(q.rows.length > 0 ? q : null),
+      error: err => console.warn('Could not load district quota', err)
+    });
+  }
+
+  loadAppReach() {
+    this.fieldWorkService.getAppReach().subscribe({
+      next: r => {
+        this.appReach.set(r.available ? r : null);
+        this.appReachState.set(r.available ? 'ready' : 'hidden');
+      },
+      error: err => {
+        console.warn('Could not load app reach stats', err);
+        if (!this.appReach()) this.appReachState.set('hidden');
+      }
+    });
+  }
+
   ngOnDestroy() {
+    this.appReachSub?.unsubscribe();
     this.liveCardsSub?.unsubscribe();
     this.refreshSub?.unsubscribe();
   }

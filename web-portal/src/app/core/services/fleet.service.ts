@@ -21,6 +21,12 @@ export interface Fleet {
     projectName?: string;
     projectShortName?: string;
     projectLogo?: string;
+    /** Owner's own name and father's name, shown on separate lines (farmerName = both joined). */
+    ownerName?: string | null;
+    fatherName?: string | null;
+    /** Machine operator (driver), set by the owner in the app. */
+    operatorName?: string | null;
+    operatorMobileNumber?: string | null;
     tempStatus?: string;
     selectedAction?: string;
 }

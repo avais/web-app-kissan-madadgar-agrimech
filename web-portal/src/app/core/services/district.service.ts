@@ -27,6 +27,14 @@ export class DistrictService {
         return this.http.get<District[]>(this.apiUrl);
     }
 
+    /**
+     * Districts the logged-in user may filter by: Division Level = their division's districts,
+     * District Level = their own; super admin and everyone else = all (same as getDistricts).
+     */
+    getScopedDistricts(): Observable<District[]> {
+        return this.http.get<District[]>(`${this.apiUrl}/scoped`);
+    }
+
     getDistrictsByDivision(divisionId: number): Observable<District[]> {
         return this.http.get<District[]>(`${this.apiUrl}/division/${divisionId}`);
     }
